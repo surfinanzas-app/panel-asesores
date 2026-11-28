@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Sur Finanzas · Panel de asesores</title>
+<style>
+  :root {
+    --marino: #0A1F4F; --azul: #1F6FEB; --cian: #2BC8F5; --tinta: #12304F; --gris: #5B6B7C;
+    --linea: #DDE4EB; --fondo: #F2F5FA; --verde: #1E7B45; --rojo: #C62828; --ambar: #8A5A00;
+    --degradado: linear-gradient(120deg, #0A1F4F 0%, #1F6FEB 60%, #2BC8F5 100%);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Roboto, Arial, sans-serif; background: var(--fondo); color: var(--tinta); }
+  button { font: inherit; cursor: pointer; }
+  input, select, textarea { font: inherit; }
+  .oculto { display: none !important; }
+
+  /* Ingreso */
+  #ingreso { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--degradado); }
+  .caja-ingreso { width: 100%; max-width: 380px; background: #fff; border-radius: 22px; padding: 28px; box-shadow: 0 20px 50px rgba(10,31,79,.35); }
+  .marca { font-weight: 800; letter-spacing: .5px; color: var(--marino); font-size: 22px; }
+  .marca small { display: block; font-weight: 600; color: var(--gris); font-size: 13px; letter-spacing: 0; margin-top: 4px; }
+  label { display: block; font-size: 12.5px; color: var(--gris); margin: 14px 0 6px; font-weight: 600; }
+  .campo { width: 100%; padding: 12px 14px; border: 1px solid var(--linea); border-radius: 12px; background: #fff; color: var(--tinta); }
+  .campo:focus { outline: 2px solid var(--azul); border-color: transparent; }
+  .boton { border: 0; border-radius: 12px; padding: 12px 16px; font-weight: 700; }
+  .boton.principal { background: var(--marino); color: #fff; width: 100%; margin-top: 18px; }
+  .boton.verde { background: var(--verde); color: #fff; }
+  .boton.claro { background: #fff; color: var(--tinta); border: 1px solid var(--linea); }
+  .boton.rojo { background: #fff; color: var(--rojo); border: 1px solid #F3C4C4; }
+  .boton:disabled { opacity: .55; cursor: default; }
+  .aviso { margin-top: 14px; padding: 11px 13px; border-radius: 12px; font-size: 13.5px; background: #EAF2FA; color: var(--tinta); }
+  .aviso.error { background: #FDECEC; color: var(--rojo); }
+
+  /* Estructura */
+  header { background: var(--degradado); color: #fff; padding: 14px 22px; display: flex; align-items: center; gap: 14px; }
+  header .titulo { font-weight: 800; font-size: 18px; flex: 1; }
+  header .titulo small { display: block; font-weight: 500; font-size: 12.5px; opacity: .85; }
+  header .usuario { font-size: 13px; text-align: right; }
+  header button { background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 10px; padding: 8px 12px; }
+  nav.pestanas { display: flex; gap: 6px; padding: 12px 22px 0; flex-wrap: wrap; }
+  nav.pestanas button { background: transparent; border: 0; padding: 9px 12px; border-radius: 10px 10px 0 0; color: var(--gris); font-weight: 700; border-bottom: 3px solid transparent; }
+  nav.pestanas button.activa { color: var(--marino); border-bottom-color: var(--azul); }
+  main { padding: 16px 22px 40px; }
+
+  .resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .cifra { background: #fff; border-radius: 16px; padding: 14px; box-shadow: 0 2px 10px rgba(10,31,79,.06); border: 1px solid var(--linea); cursor: pointer; }
+  .cifra b { display: block; font-size: 26px; color: var(--marino); }
+  .cifra span { font-size: 12.5px; color: var(--gris); font-weight: 600; }
+  .cifra.activa { outline: 2px solid var(--azul); }
+
+  .barra { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .barra .campo { flex: 1; min-width: 200px; }
+
+  .grilla { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .grilla { grid-template-columns: 1fr; } }
+
+  .lista { background: #fff; border-radius: 18px; border: 1px solid var(--linea); overflow: hidden; }
+  .fila { padding: 13px 14px; border-bottom: 1px solid var(--linea); cursor: pointer; display: flex; gap: 10px; align-items: flex-start; }
+  .fila:last-child { border-bottom: 0; }
+  .fila:hover, .fila.elegida { background: #EAF2FA; }
+  .fila .sol { font-weight: 800; color: var(--marino); font-size: 14px; }
+  .fila .cli { font-size: 13.5px; }
+  .fila .meta { font-size: 12px; color: var(--gris); margin-top: 2px; }
+  .fila .der { margin-left: auto; text-align: right; white-space: nowrap; }
+  .vacio { padding: 26px; text-align: center; color: var(--gris); font-size: 14px; }
+
+  .chip { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+  .chip.pendiente { background: #FFF4E0; color: var(--ambar); }
+  .chip.completa { background: #E6F2EA; color: var(--verde); }
+  .chip.revision { background: #EAF2FA; color: var(--azul); }
+  .chip.finalizada { background: #EEF0F3; color: var(--gris); }
+
+  .detalle { background: #fff; border-radius: 18px; border: 1px solid var(--linea); padding: 18px; }
+  .detalle h2 { margin: 0; font-size: 20px; color: var(--marino); }
+  .detalle .sub { color: var(--gris); font-size: 13px; margin-top: 4px; }
+  .seccion { margin-top: 18px; }
+  .seccion h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: 1px; color: var(--azul); text-transform: uppercase; }
+  .datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+  .dato { background: var(--fondo); border-radius: 12px; padding: 10px 12px; }
+  .dato span { display: block; font-size: 11.5px; color: var(--gris); font-weight: 600; }
+  .dato b { font-size: 14px; word-break: break-word; }
+  .acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+  .burbujas { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow: auto; padding: 4px; }
+  .burbuja { max-width: 82%; padding: 9px 12px; border-radius: 14px; font-size: 13.5px; white-space: pre-wrap; }
+  .burbuja small { display: block; font-size: 11px; opacity: .7; margin-top: 3px; }
+  .burbuja.cliente { background: var(--fondo); align-self: flex-start; }
+  .burbuja.bot { background: #F7F3FF; align-self: flex-start; }
+  .burbuja.asesor { background: var(--marino); color: #fff; align-self: flex-end; }
+  .nota { background: #FFFBEA; border: 1px solid #F3E3A6; border-radius: 12px; padding: 9px 12px; font-size: 13.5px; white-space: pre-wrap; }
+  .nota small { display: block; color: var(--gris); font-size: 11.5px; margin-top: 3px; }
+  .linea-tiempo { font-size: 13px; color: var(--gris); }
+  .linea-tiempo div { padding: 4px 0; border-left: 2px solid var(--linea); padding-left: 10px; }
+  .redactar { display: flex; gap: 8px; margin-top: 8px; }
+  .redactar textarea { flex: 1; min-height: 44px; resize: vertical; }
+
+  .tabla { width: 100%; border-collapse: collapse; background: #fff; border-radius: 16px; overflow: hidden; border: 1px solid var(--linea); }
+  .tabla th, .tabla td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--linea); font-size: 13.5px; }
+  .tabla th { background: #F7F9FC; color: var(--gris); font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+
+  .modal-fondo { position: fixed; inset: 0; background: rgba(10,31,79,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  .modal { background: #fff; border-radius: 20px; padding: 20px; width: 100%; max-width: 440px; }
+  .modal h3 { margin: 0 0 6px; color: var(--marino); }
+  .pie { text-align: center; color: var(--gris); font-size: 12px; margin-top: 26px; }
+</style>
+</head>
+<body>
+
+<!-- ===== Ingreso ===== -->
+<section id="ingreso">
+  <form class="caja-ingreso" id="formIngreso" autocomplete="on">
+    <div class="marca">SUR FINANZAS<small>Panel de asesores · acceso solo para el equipo</small></div>
+    <label for="correo">Correo</label>
+    <input class="campo" id="correo" type="email" autocomplete="username" required>
+    <label for="clave">Contraseña</label>
+    <input class="campo" id="clave" type="password" autocomplete="current-password" required>
+    <button class="boton principal" id="btnIngresar" type="submit">Ingresar</button>
+    <div class="aviso error oculto" id="errorIngreso"></div>
+    <div class="aviso">Usa el mismo correo y contraseña de la app. Solo entran usuarios con rol de asesor o administrador.</div>
+  </form>
+</section>
+
+<!-- ===== Panel ===== -->
+<section id="panel" class="oculto">
+  <header>
+    <div class="titulo">Panel de asesores<small>SUR FINANZAS VIRTUAL</small></div>
+    <div class="usuario"><b id="nombreUsuario"></b><br><span id="rolUsuario"></span></div>
+    <button id="btnSalir">Salir</button>
+  </header>
+  <nav class="pestanas">
+    <button data-vista="solicitudes" class="activa">Solicitudes</button>
+    <button data-vista="equipo" id="pestanaEquipo" class="oculto">Equipo</button>
+  </nav>
+  <main>
+    <div id="vistaSolicitudes">
+      <div class="resumen" id="resumen"></div>
+      <div class="barra">
+        <input class="campo" id="buscar" placeholder="Buscar por SOL, nombre, ciudad o correo">
+        <button class="boton claro" id="btnActualizar">Actualizar</button>
+      </div>
+      <div class="grilla">
+        <div class="lista" id="lista"><div class="vacio">Cargando…</div></div>
+        <div class="detalle" id="detalle"><div class="vacio">Elige una solicitud para ver el detalle.</div></div>
+      </div>
+    </div>
+
+    <div id="vistaEquipo" class="oculto">
+      <div class="barra">
+        <input class="campo" id="buscarUsuario" type="email" placeholder="Correo del usuario que se registró en la app">
+        <button class="boton verde" id="btnBuscarUsuario">Buscar</button>
+      </div>
+      <div id="resultadoUsuario"></div>
+      <h3 style="color:var(--marino);margin:18px 0 10px">Equipo actual</h3>
+      <div id="equipo"></div>
+    </div>
+    <div class="pie">Los datos de los clientes son confidenciales (Ley 1581 de 2012). No los compartas fuera de Sur Finanzas.</div>
+  </main>
+</section>
+
+<div id="modal" class="modal-fondo oculto"></div>
+
+<script>
+"use strict";
+// Datos públicos del proyecto (la clave publishable está hecha para ir en apps y páginas; la seguridad la dan las reglas RLS).
+const URL_SUPA = "https://bvobxhragpvbunmbxjuo.supabase.co";
+const CLAVE_PUBLICA = "sb_publishable_wAmSOHjL1_5yYS7Hy1a4kg_WQKHRxwP";
+
+const ESTADOS = [
+  { clave: "Información completa para revisión", corto: "Lista para revisar", css: "completa" },
+  { clave: "En revisión", corto: "En revisión", css: "revision" },
+  { clave: "Información pendiente", corto: "Información pendiente", css: "pendiente" },
+  { clave: "Finalizada", corto: "Finalizada", css: "finalizada" }
+];
+
+let sesion = null;      // { access_token, refresh_token, expira, uid }
+let yo = null;          // { id, nombre, rol }
+let solicitudes = [];
+let filtro = "todas";
+let elegida = null;
+let asesores = [];
+
+const $ = (id) => document.getElementById(id);
+
+// Escapa todo texto que venga de la base de datos (evita inyección de código)
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function fecha(iso) {
+  if (!iso) return "";
+  return new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+function dinero(v, moneda) {
+  if (v == null) return "—";
+  return "$ " + Number(v).toLocaleString("es-CO", { maximumFractionDigits: 2 }) + " " + (moneda || "");
+}
+function chip(estado) {
+  const e = ESTADOS.find(x => x.clave === estado) || { corto: estado, css: "finalizada" };
+  return `<span class="chip ${e.css}">${esc(e.corto)}</span>`;
+}
+
+// ---------- Conexión con Supabase ----------
+async function pedir(metodo, ruta, cuerpo, extra) {
+  await renovarSiHaceFalta();
+  const cab = { apikey: CLAVE_PUBLICA, "Content-Type": "application/json" };
+  if (sesion) cab.Authorization = "Bearer " + sesion.access_token;
+  Object.assign(cab, extra || {});
+  const r = await fetch(URL_SUPA + ruta, { method: metodo, headers: cab, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+  const texto = await r.text();
+  let datos = null;
+  try { datos = texto ? JSON.parse(texto) : null; } catch (_) { datos = texto; }
+  if (!r.ok) {
+    const msj = (datos && (datos.message || datos.msg || datos.error_description || datos.error)) || ("Error " + r.status);
+    if (r.status === 401) { cerrarLocal(); throw new Error("Tu sesión venció. Ingresa de nuevo."); }
+    throw new Error(msj);
+  }
+  return datos;
+}
+async function renovarSiHaceFalta() {
+  if (!sesion || Date.now() < sesion.expira - 60000) return;
+  const r = await fetch(URL_SUPA + "/auth/v1/token?grant_type=refresh_token", {
+    method: "POST", headers: { apikey: CLAVE_PUBLICA, "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: sesion.refresh_token })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) { cerrarLocal(); throw new Error("Tu sesión venció. Ingresa de nuevo."); }
+  guardarSesion(d);
+}
+function guardarSesion(d) {
+  sesion = { access_token: d.access_token, refresh_token: d.refresh_token, expira: Date.now() + (d.expires_in || 3600) * 1000, uid: d.user ? d.user.id : (sesion && sesion.uid) };
+  // Solo dura mientras la pestaña esté abierta
+  sessionStorage.setItem("sf_panel", JSON.stringify(sesion));
+}
+function cerrarLocal() {
+  sesion = null; yo = null;
+  sessionStorage.removeItem("sf_panel");
+  $("panel").classList.add("oculto");
+  $("ingreso").classList.remove("oculto");
+}
+
+// ---------- Ingreso ----------
+$("formIngreso").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const err = $("errorIngreso");
+  err.classList.add("oculto");
+  $("btnIngresar").disabled = true;
+  try {
+    const r = await fetch(URL_SUPA + "/auth/v1/token?grant_type=password", {
+      method: "POST", headers: { apikey: CLAVE_PUBLICA, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: $("correo").value.trim(), password: $("clave").value })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error("Correo o contraseña incorrectos.");
+    guardarSesion(d);
+    $("clave").value = "";
+    await entrar();
+  } catch (e) {
+    err.textContent = e.message;
+    err.classList.remove("oculto");
+  } finally {
+    $("btnIngresar").disabled = false;
+  }
+});
+
+async function entrar() {
+  const rol = await pedir("POST", "/rest/v1/rpc/mi_rol", {});
+  if (rol !== "asesor" && rol !== "administrador") {
+    await salir();
+    throw new Error("Este usuario no tiene rol de asesor. Pide a la administradora que te habilite.");
+  }
+  const p = await pedir("GET", "/rest/v1/perfiles?select=id,nombre,rol&id=eq." + sesion.uid);
+  yo = p[0];
+  $("nombreUsuario").textContent = yo.nombre;
+  $("rolUsuario").textContent = yo.rol === "administrador" ? "Administradora" : "Asesor";
+  $("pestanaEquipo").classList.toggle("oculto", yo.rol !== "administrador");
+  $("ingreso").classList.add("oculto");
+  $("panel").classList.remove("oculto");
+  if (yo.rol === "administrador") await cargarAsesores();
+  await cargarSolicitudes();
+}
+
+async function salir() {
+  try { await pedir("POST", "/auth/v1/logout", {}); } catch (_) { }
+  cerrarLocal();
+}
+$("btnSalir").addEventListener("click", salir);
+
+// ---------- Pestañas ----------
+document.querySelectorAll("nav.pestanas button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav.pestanas button").forEach(x => x.classList.remove("activa"));
+  b.classList.add("activa");
+  const v = b.dataset.vista;
+  $("vistaSolicitudes").classList.toggle("oculto", v !== "solicitudes");
+  $("vistaEquipo").classList.toggle("oculto", v !== "equipo");
+  if (v === "equipo") cargarEquipo();
+}));
+
+// ---------- Solicitudes ----------
+async function cargarSolicitudes() {
+  $("lista").innerHTML = '<div class="vacio">Cargando…</div>';
+  try {
+    solicitudes = await pedir("GET",
+      "/rest/v1/solicitudes?select=id,id_solicitud,tipo,monto,moneda,destino,actividad_economica,ingresos_mensuales,antiguedad,ciudad," +
+      "informacion_pendiente,pendientes_asesor,estado,asesor_id,creada_en,actualizada_en,tiene_cuenta_bancaria,productos(nombre)," +
+      "cliente:perfiles!solicitudes_cliente_id_fkey(nombre,telefono,correo,ciudad,tipo_documento,numero_documento)," +
+      "asesor:perfiles!solicitudes_asesor_id_fkey(nombre)&order=creada_en.desc&limit=300");
+  } catch (e) {
+    $("lista").innerHTML = `<div class="vacio">${esc(e.message)}</div>`;
+    return;
+  }
+  pintarResumen();
+  pintarLista();
+  if (elegida) {
+    const s = solicitudes.find(x => x.id === elegida.id);
+    if (s) abrirDetalle(s.id); else $("detalle").innerHTML = '<div class="vacio">Elige una solicitud para ver el detalle.</div>';
+  }
+}
+$("btnActualizar").addEventListener("click", cargarSolicitudes);
+$("buscar").addEventListener("input", pintarLista);
+
+function pintarResumen() {
+  const cuenta = (f) => solicitudes.filter(f).length;
+  const tarjetas = [{ clave: "todas", texto: "Todas", n: solicitudes.length }];
+  if (yo.rol === "administrador") tarjetas.push({ clave: "sin_asignar", texto: "Sin asignar", n: cuenta(s => !s.asesor_id && s.estado !== "Finalizada") });
+  ESTADOS.forEach(e => tarjetas.push({ clave: e.clave, texto: e.corto, n: cuenta(s => s.estado === e.clave) }));
+  $("resumen").innerHTML = tarjetas.map(t =>
+    `<div class="cifra ${filtro === t.clave ? "activa" : ""}" data-filtro="${esc(t.clave)}"><b>${t.n}</b><span>${esc(t.texto)}</span></div>`).join("");
+  document.querySelectorAll(".cifra").forEach(c => c.addEventListener("click", () => { filtro = c.dataset.filtro; pintarResumen(); pintarLista(); }));
+}
+
+function pintarLista() {
+  const q = $("buscar").value.trim().toLowerCase();
+  const visibles = solicitudes.filter(s => {
+    if (filtro === "sin_asignar" && (s.asesor_id || s.estado === "Finalizada")) return false;
+    if (filtro !== "todas" && filtro !== "sin_asignar" && s.estado !== filtro) return false;
+    if (!q) return true;
+    const c = s.cliente || {};
+    return [s.id_solicitud, c.nombre, c.correo, s.ciudad, c.ciudad].some(v => String(v || "").toLowerCase().includes(q));
+  });
+  if (!visibles.length) { $("lista").innerHTML = '<div class="vacio">No hay solicitudes en esta vista.</div>'; return; }
+  $("lista").innerHTML = visibles.map(s => {
+    const c = s.cliente || {};
+    return `<div class="fila ${elegida && elegida.id === s.id ? "elegida" : ""}" data-id="${s.id}">
+      <div>
+        <div class="sol">${esc(s.id_solicitud)}</div>
+        <div class="cli">${esc(c.nombre || "Cliente")}</div>
+        <div class="meta">${esc(s.productos ? s.productos.nombre : s.tipo)} · ${esc(fecha(s.creada_en))}</div>
+      </div>
+      <div class="der">${chip(s.estado)}<div class="meta">${esc(dinero(s.monto, s.moneda))}</div>
+        <div class="meta">${s.asesor ? "👤 " + esc(s.asesor.nombre) : (yo.rol === "administrador" ? "Sin asignar" : "")}</div></div>
+    </div>`;
+  }).join("");
+  document.querySelectorAll(".fila").forEach(f => f.addEventListener("click", () => abrirDetalle(Number(f.dataset.id))));
+}
+
+function telefonoWhatsApp(t) {
+  let d = String(t || "").replace(/[^0-9]/g, "");
+  if (d.length === 10 && d.startsWith("3")) d = "57" + d; // celular colombiano sin indicativo
+  return d;
+}
+
+async function abrirDetalle(id) {
+  const s = solicitudes.find(x => x.id === id);
+  if (!s) return;
+  elegida = s;
+  pintarLista();
+  const c = s.cliente || {};
+  const esAdmin = yo.rol === "administrador";
+  const puedeActuar = esAdmin || s.asesor_id === yo.id;
+  const tel = telefonoWhatsApp(c.telefono);
+  const textoWa = encodeURIComponent(`Hola ${c.nombre || ""}, te escribe ${yo.nombre} de Sur Finanzas sobre tu solicitud ${s.id_solicitud}.`);
+  const pend = (s.informacion_pendiente || []);
+
+  $("detalle").innerHTML = `
+    <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
+      <div style="flex:1">
+        <h2>${esc(s.id_solicitud)} · ${esc(c.nombre || "Cliente")}</h2>
+        <div class="sub">${esc(s.productos ? s.productos.nombre : s.tipo)} · creada ${esc(fecha(s.creada_en))}</div>
+      </div>
+      <div>${chip(s.estado)}</div>
+    </div>
+
+    <div class="seccion"><h3>Acciones</h3>
+      <div class="acciones">
+        ${tel ? `<a class="boton verde" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${textoWa}">WhatsApp al cliente</a>` : ""}
+        ${puedeActuar && s.estado !== "En revisión" && s.estado !== "Finalizada" ? `<button class="boton claro" data-accion="revision">Tomar en revisión</button>` : ""}
+        ${puedeActuar && s.estado !== "Finalizada" ? `<button class="boton claro" data-accion="pedir">Pedir información</button>` : ""}
+        ${puedeActuar && s.estado !== "Finalizada" ? `<button class="boton rojo" data-accion="finalizar">Finalizar</button>` : ""}
+        ${esAdmin ? `<button class="boton claro" data-accion="asignar">${s.asesor ? "Reasignar" : "Asignar asesor"}</button>` : ""}
+        ${esAdmin && s.estado === "Finalizada" ? `<button class="boton claro" data-accion="reabrir">Reabrir</button>` : ""}
+      </div>
+      ${!puedeActuar ? `<div class="aviso">Esta solicitud está asignada a otro asesor.</div>` : ""}
+    </div>
+
+    <div class="seccion"><h3>Cliente</h3><div class="datos">
+      ${dato("Nombre", c.nombre)}${dato("Teléfono", c.telefono)}${dato("Correo", c.correo)}
+      ${dato("Ciudad", s.ciudad || c.ciudad)}${dato("Documento", c.tipo_documento ? c.tipo_documento + " " + (c.numero_documento || "") : "")}
+      ${dato("Asesor", s.asesor ? s.asesor.nombre : "Sin asignar")}
+    </div></div>
+
+    <div class="seccion"><h3>Solicitud</h3><div class="datos">
+      ${dato("Monto", dinero(s.monto, s.moneda))}${dato("Destino", s.destino)}${dato("Actividad económica", s.actividad_economica)}
+      ${dato("Ingresos mensuales", s.ingresos_mensuales != null ? dinero(s.ingresos_mensuales, s.moneda) : "")}
+      ${dato("Antigüedad", s.antiguedad)}${dato("¿Tiene cuenta bancaria?", s.tiene_cuenta_bancaria == null ? "" : (s.tiene_cuenta_bancaria ? "Sí" : "No"))}
+    </div></div>
+
+    <div class="seccion"><h3>Información pendiente</h3>
+      ${pend.length ? `<div class="datos">${pend.map(p => `<div class="dato"><b>• ${esc(p)}</b></div>`).join("")}</div>` : `<div class="linea-tiempo">No falta información.</div>`}
+    </div>
+
+    <div class="seccion"><h3>Conversación con el cliente</h3>
+      <div class="burbujas" id="mensajes"><div class="linea-tiempo">Cargando…</div></div>
+      ${puedeActuar && s.estado !== "Finalizada" ? `<div class="redactar"><textarea class="campo" id="nuevoMensaje" maxlength="2000" placeholder="Escribe un mensaje para el cliente"></textarea><button class="boton verde" id="btnMensaje">Enviar</button></div>` : ""}
+    </div>
+
+    <div class="seccion"><h3>Notas internas (el cliente no las ve)</h3>
+      <div id="notas" style="display:flex;flex-direction:column;gap:8px"><div class="linea-tiempo">Cargando…</div></div>
+      ${puedeActuar ? `<div class="redactar"><textarea class="campo" id="nuevaNota" maxlength="2000" placeholder="Nota para el equipo"></textarea><button class="boton claro" id="btnNota">Guardar</button></div>` : ""}
+    </div>
+
+    <div class="seccion"><h3>Historial</h3><div class="linea-tiempo" id="historial">Cargando…</div></div>
+    <div class="aviso error oculto" id="errorDetalle"></div>`;
+
+  document.querySelectorAll("[data-accion]").forEach(b => b.addEventListener("click", () => accion(b.dataset.accion, s)));
+  if ($("btnMensaje")) $("btnMensaje").addEventListener("click", () => enviarMensaje(s));
+  if ($("btnNota")) $("btnNota").addEventListener("click", () => guardarNota(s));
+  cargarMensajes(s); cargarNotas(s); cargarHistorial(s);
+}
+function dato(t, v) { return `<div class="dato"><span>${esc(t)}</span><b>${esc(v || "—")}</b></div>`; }
+function errorDetalle(m) { const e = $("errorDetalle"); if (e) { e.textContent = m; e.classList.remove("oculto"); } else alert(m); }
+
+async function cargarMensajes(s) {
+  try {
+    const m = await pedir("GET", `/rest/v1/mensajes?select=tipo_autor,texto,creado_en&solicitud_id=eq.${s.id}&order=creado_en.asc&limit=200`);
+    $("mensajes").innerHTML = m.length ? m.map(x =>
+      `<div class="burbuja ${esc(x.tipo_autor)}">${esc(x.texto)}<small>${x.tipo_autor === "bot" ? "Asesor virtual" : x.tipo_autor === "asesor" ? "Asesor" : "Cliente"} · ${esc(fecha(x.creado_en))}</small></div>`).join("")
+      : '<div class="linea-tiempo">Aún no hay mensajes.</div>';
+    $("mensajes").scrollTop = 1e6;
+  } catch (e) { $("mensajes").innerHTML = `<div class="linea-tiempo">${esc(e.message)}</div>`; }
+}
+async function cargarNotas(s) {
+  try {
+    const n = await pedir("GET", `/rest/v1/notas_internas?select=texto,creado_en,autor:perfiles(nombre)&solicitud_id=eq.${s.id}&order=creado_en.asc`);
+    $("notas").innerHTML = n.length ? n.map(x => `<div class="nota">${esc(x.texto)}<small>${esc(x.autor ? x.autor.nombre : "")} · ${esc(fecha(x.creado_en))}</small></div>`).join("")
+      : '<div class="linea-tiempo">Sin notas.</div>';
+  } catch (e) { $("notas").innerHTML = `<div class="linea-tiempo">${esc(e.message)}</div>`; }
+}
+async function cargarHistorial(s) {
+  try {
+    const h = await pedir("GET", `/rest/v1/historial_estados?select=estado_anterior,estado_nuevo,creado_en&solicitud_id=eq.${s.id}&order=creado_en.asc`);
+    $("historial").innerHTML = h.map(x => `<div>${esc(fecha(x.creado_en))} · ${x.estado_anterior ? esc(x.estado_anterior) + " → " : ""}<b>${esc(x.estado_nuevo)}</b></div>`).join("") || "Sin cambios.";
+  } catch (e) { $("historial").textContent = e.message; }
+}
+async function enviarMensaje(s) {
+  const t = $("nuevoMensaje").value.trim();
+  if (!t) return;
+  try {
+    await pedir("POST", "/rest/v1/mensajes", { solicitud_id: s.id, tipo_autor: "asesor", texto: t }, { Prefer: "return=minimal" });
+    $("nuevoMensaje").value = "";
+    cargarMensajes(s);
+  } catch (e) { errorDetalle(e.message); }
+}
+async function guardarNota(s) {
+  const t = $("nuevaNota").value.trim();
+  if (!t) return;
+  try {
+    await pedir("POST", "/rest/v1/notas_internas", { solicitud_id: s.id, texto: t }, { Prefer: "return=minimal" });
+    $("nuevaNota").value = "";
+    cargarNotas(s);
+  } catch (e) { errorDetalle(e.message); }
+}
+
+// ---------- Acciones con ventana ----------
+function abrirModal(html) { $("modal").innerHTML = `<div class="modal">${html}</div>`; $("modal").classList.remove("oculto"); }
+function cerrarModal() { $("modal").classList.add("oculto"); $("modal").innerHTML = ""; }
+$("modal").addEventListener("click", (e) => { if (e.target.id === "modal") cerrarModal(); });
+
+async function accion(tipo, s) {
+  try {
+    if (tipo === "revision") {
+      await pedir("POST", "/rest/v1/rpc/cambiar_estado", { p_id_solicitud: s.id_solicitud, p_estado: "En revisión", p_motivo: null });
+      await cargarSolicitudes();
+    } else if (tipo === "reabrir") {
+      await pedir("POST", "/rest/v1/rpc/cambiar_estado", { p_id_solicitud: s.id_solicitud, p_estado: "En revisión", p_motivo: null });
+      await cargarSolicitudes();
+    } else if (tipo === "finalizar") {
+      abrirModal(`<h3>Finalizar ${esc(s.id_solicitud)}</h3>
+        <label>Motivo de cierre</label>
+        <select class="campo" id="motivo">
+          <option value="atendida">Atendida (el asesor dio la respuesta)</option>
+          <option value="desistida">El cliente desistió</option>
+          <option value="no_continua">No continúa</option>
+        </select>
+        <div class="acciones" style="margin-top:16px"><button class="boton claro" id="mCancelar">Cancelar</button><button class="boton rojo" id="mOk">Finalizar</button></div>`);
+      $("mCancelar").onclick = cerrarModal;
+      $("mOk").onclick = async () => {
+        try {
+          await pedir("POST", "/rest/v1/rpc/cambiar_estado", { p_id_solicitud: s.id_solicitud, p_estado: "Finalizada", p_motivo: $("motivo").value });
+          cerrarModal(); await cargarSolicitudes();
+        } catch (e) { alert(e.message); }
+      };
+    } else if (tipo === "pedir") {
+      abrirModal(`<h3>Pedir información a ${esc((s.cliente || {}).nombre || "el cliente")}</h3>
+        <label>Un dato por línea (máximo 10)</label>
+        <textarea class="campo" id="items" rows="5" placeholder="Extractos bancarios de 3 meses&#10;Certificado laboral">${esc((s.pendientes_asesor || []).join("\n"))}</textarea>
+        <div class="aviso">Déjalo vacío para marcar como recibido lo que habías pedido.</div>
+        <div class="acciones" style="margin-top:16px"><button class="boton claro" id="mCancelar">Cancelar</button><button class="boton verde" id="mOk">Guardar</button></div>`);
+      $("mCancelar").onclick = cerrarModal;
+      $("mOk").onclick = async () => {
+        const items = $("items").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 10).map(x => x.slice(0, 200));
+        try {
+          await pedir("POST", "/rest/v1/rpc/pedir_informacion", { p_id_solicitud: s.id_solicitud, p_items: items });
+          cerrarModal(); await cargarSolicitudes();
+        } catch (e) { alert(e.message); }
+      };
+    } else if (tipo === "asignar") {
+      if (!asesores.length) await cargarAsesores();
+      abrirModal(`<h3>Asignar ${esc(s.id_solicitud)}</h3>
+        <label>Asesor</label>
+        <select class="campo" id="asesorElegido">${asesores.filter(a => a.activo).map(a =>
+          `<option value="${esc(a.id)}" ${a.id === s.asesor_id ? "selected" : ""}>${esc(a.nombre)} (${a.rol === "administrador" ? "administradora" : "asesor"})</option>`).join("")}</select>
+        <div class="acciones" style="margin-top:16px"><button class="boton claro" id="mCancelar">Cancelar</button><button class="boton verde" id="mOk">Asignar</button></div>`);
+      $("mCancelar").onclick = cerrarModal;
+      $("mOk").onclick = async () => {
+        try {
+          await pedir("POST", "/rest/v1/rpc/asignar_solicitud", { p_id_solicitud: s.id_solicitud, p_asesor: $("asesorElegido").value });
+          cerrarModal(); await cargarSolicitudes();
+        } catch (e) { alert(e.message); }
+      };
+    }
+  } catch (e) { errorDetalle(e.message); }
+}
+
+// ---------- Equipo (solo administradora) ----------
+async function cargarAsesores() {
+  asesores = await pedir("GET", "/rest/v1/perfiles?select=id,nombre,correo,rol,activo&rol=in.(asesor,administrador)&order=nombre.asc");
+}
+async function cargarEquipo() {
+  try {
+    await cargarAsesores();
+    const carga = (id) => solicitudes.filter(s => s.asesor_id === id && s.estado !== "Finalizada").length;
+    $("equipo").innerHTML = `<table class="tabla"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Abiertas</th><th></th></tr></thead><tbody>
+      ${asesores.map(a => `<tr><td>${esc(a.nombre)}</td><td>${esc(a.correo)}</td><td>${a.rol === "administrador" ? "Administradora" : "Asesor"}${a.activo ? "" : " (inactivo)"}</td>
+        <td>${carga(a.id)}</td>
+        <td>${a.id !== yo.id ? `<button class="boton rojo" data-quitar="${esc(a.id)}">Quitar rol</button>` : ""}</td></tr>`).join("")}
+      </tbody></table>`;
+    document.querySelectorAll("[data-quitar]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("¿Quitar el rol de asesor? El usuario seguirá siendo cliente.")) return;
+      try { await pedir("POST", "/rest/v1/rpc/cambiar_rol", { p_usuario: b.dataset.quitar, p_rol: "cliente", p_activo: true }); cargarEquipo(); }
+      catch (e) { alert(e.message); }
+    }));
+  } catch (e) { $("equipo").innerHTML = `<div class="aviso error">${esc(e.message)}</div>`; }
+}
+$("btnBuscarUsuario").addEventListener("click", async () => {
+  const correo = $("buscarUsuario").value.trim().toLowerCase();
+  if (!correo) return;
+  try {
+    const r = await pedir("GET", "/rest/v1/perfiles?select=id,nombre,correo,rol,activo&correo=eq." + encodeURIComponent(correo));
+    if (!r.length) { $("resultadoUsuario").innerHTML = '<div class="aviso">No hay usuarios con ese correo. Primero debe crear su cuenta en la app.</div>'; return; }
+    const u = r[0];
+    $("resultadoUsuario").innerHTML = `<div class="detalle" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1"><b>${esc(u.nombre)}</b><div class="sub">${esc(u.correo)} · rol actual: ${esc(u.rol)}</div></div>
+      ${u.rol === "asesor" ? '<span class="chip completa">Ya es asesor</span>' : `<button class="boton verde" id="btnHacerAsesor">Dar rol de asesor</button>`}</div>`;
+    if ($("btnHacerAsesor")) $("btnHacerAsesor").onclick = async () => {
+      try { await pedir("POST", "/rest/v1/rpc/cambiar_rol", { p_usuario: u.id, p_rol: "asesor", p_activo: true }); $("resultadoUsuario").innerHTML = '<div class="aviso">Listo: ya puede entrar al panel con su correo y contraseña.</div>'; cargarEquipo(); }
+      catch (e) { alert(e.message); }
+    };
+  } catch (e) { $("resultadoUsuario").innerHTML = `<div class="aviso error">${esc(e.message)}</div>`; }
+});
+
+// ---------- Al abrir ----------
+(async () => {
+  const guardada = sessionStorage.getItem("sf_panel");
+  if (!guardada) return;
+  try { sesion = JSON.parse(guardada); await entrar(); } catch (_) { cerrarLocal(); }
+})();
+</script>
+</body>
+</html>
