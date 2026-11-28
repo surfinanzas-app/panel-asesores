@@ -243,6 +243,14 @@
   .redactar textarea { flex: 1; }
   .plantillas { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
   .plantillas button { background: var(--azulSuave); color: var(--azul); border: 0; border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 650; }
+  .doc { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--linea); flex-wrap: wrap; }
+  .doc:last-child { border-bottom: 0; }
+  .doc .ico { width: 38px; height: 38px; border-radius: 10px; background: var(--azulSuave); color: var(--azul); display: grid; place-items: center; font-weight: 800; font-size: 11px; flex: none; }
+  .doc .info { flex: 1; min-width: 160px; }
+  .doc .info b { display: block; font-size: 13.5px; }
+  .doc .info span { font-size: 12px; color: var(--gris); }
+  .doc .acciones .boton { padding: 7px 11px; font-size: 12.5px; }
+  .doc .correccion { width: 100%; font-size: 12.5px; color: var(--rojo); background: var(--rojoSuave); border-radius: 9px; padding: 7px 10px; }
   .nota { background: #FFFBEB; border: 1px solid #F4E3A3; border-radius: 11px; padding: 9px 12px; font-size: 13.5px; white-space: pre-wrap; margin-bottom: 8px; }
   .nota small { display: block; color: var(--gris); font-size: 11.5px; margin-top: 3px; }
   .tiempo { position: relative; padding-left: 18px; }
@@ -356,6 +364,7 @@ const ESTADOS = [
 ];
 const MOTIVOS = { atendida: "Atendida", desistida: "El cliente desistió", no_continua: "No continúa" };
 const HORAS_ALERTA = 48;
+const TIPOS_DOC = { cedula: "Documento de identidad", extractos: "Extractos bancarios", ingresos: "Soporte de ingresos", rut: "RUT", camara_comercio: "Cámara de comercio", otro: "Otro documento" };
 
 const ICONOS = {
   resumen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>',
@@ -866,6 +875,10 @@ function abrirDetalle(id) {
           ${pend.length ? pend.map(p => `<div class="dato" style="margin-bottom:6px"><b>• ${esc(p)}</b></div>`).join("") : '<div class="sec" style="color:var(--gris);font-size:13px">No falta información.</div>'}
         </div>
 
+        <div class="bloque"><h4>Documentos del cliente <small id="cuentaDocs"></small></h4>
+          <div id="documentos"><div class="sec">Cargando…</div></div>
+        </div>
+
         <div class="bloque"><h4>Conversación con el cliente</h4>
           <div class="burbujas" id="mensajes"><div class="sec">Cargando…</div></div>
           ${puede && abierta ? `
@@ -896,7 +909,7 @@ function abrirDetalle(id) {
   }));
   if ($("btnMensaje")) $("btnMensaje").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => enviarMensaje(s)));
   if ($("btnNota")) $("btnNota").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => guardarNota(s)));
-  cargarMensajes(s); cargarNotas(s); cargarHistorial(s);
+  cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede);
 }
 function dato(t, v) { return `<div class="dato"><span>${esc(t)}</span><b>${esc(v || "—")}</b></div>`; }
 function telefonoWhatsApp(t) {
@@ -910,7 +923,7 @@ function plantilla(tipo, s) {
   const sol = s.id_solicitud;
   const t = {
     saludo: `Hola ${n}, soy ${yo.nombre}, tu asesor(a) de Sur Finanzas. Recibí tu solicitud ${sol} y ya la estoy revisando. Si tienes dudas, escríbeme por aquí.`,
-    documentos: `Hola ${n}, para continuar con tu solicitud ${sol} necesitamos algunos datos o documentos. Los puedes ver en la app, en tu solicitud, en "Información pendiente".`,
+    documentos: `Hola ${n}, para continuar con tu solicitud ${sol} necesitamos algunos datos o documentos. Envíalos desde la app en Mis solicitudes → "Mis documentos" (foto clara o PDF).`,
     estudio: `Hola ${n}, tu solicitud ${sol} está en estudio. La respuesta depende de la evaluación de tu información y de las políticas de la entidad; te avisaremos cualquier novedad por este medio.`,
     cierre: `Hola ${n}, gracias por confiar en Sur Finanzas. Tu solicitud ${sol} quedó cerrada. Si necesitas algo más, puedes escribirnos desde la app.`
   };
@@ -950,6 +963,78 @@ async function cargarHistorial(s) {
     } catch (e2) { if ($("historial")) $("historial").textContent = e2.message; }
   }
 }
+function pesoArchivo(b) {
+  const n = Number(b) || 0;
+  return n >= 1048576 ? (n / 1048576).toLocaleString("es-CO", { maximumFractionDigits: 1 }) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+}
+async function cargarDocumentos(s, puede) {
+  let docs;
+  try {
+    docs = await pedir("GET", `/rest/v1/documentos_solicitud?select=id,tipo,nombre_archivo,ruta,mime,tamano_bytes,estado,nota_asesor,creado_en&solicitud_id=eq.${s.id}&order=id.desc`);
+  } catch (e) {
+    if (abiertaId !== s.id) return;
+    const falta = /documentos_solicitud|does not exist|schema cache/i.test(e.message);
+    $("documentos").innerHTML = `<div class="sec">${falta ? "La bóveda de documentos aún no está instalada (documentos_solicitud.sql)." : esc(e.message)}</div>`;
+    return;
+  }
+  if (abiertaId !== s.id) return;
+  const pendientes = docs.filter(d => d.estado === "Recibido").length;
+  $("cuentaDocs").textContent = docs.length ? `${docs.length} · ${pendientes} por revisar` : "";
+  if (!docs.length) { $("documentos").innerHTML = '<div style="color:var(--gris);font-size:13px">El cliente aún no ha enviado documentos. Puede hacerlo desde la app, en Mis solicitudes.</div>'; return; }
+  $("documentos").innerHTML = docs.map(d => {
+    const css = d.estado === "Revisado" ? "completa" : d.estado === "Por corregir" ? "alerta" : "revision";
+    const ext = d.mime === "application/pdf" ? "PDF" : "IMG";
+    return `<div class="doc">
+      <div class="ico">${ext}</div>
+      <div class="info"><b>${esc(TIPOS_DOC[d.tipo] || "Documento")}</b><span>${esc(d.nombre_archivo)} · ${esc(pesoArchivo(d.tamano_bytes))} · ${esc(fecha(d.creado_en))}</span></div>
+      <span class="chip ${css}">${esc(d.estado)}</span>
+      <div class="acciones">
+        <button class="boton claro" data-verdoc="${d.id}">Ver</button>
+        ${puede && d.estado !== "Revisado" ? `<button class="boton verde" data-revdoc="${d.id}">Revisado</button>` : ""}
+        ${puede && d.estado !== "Por corregir" ? `<button class="boton peligro" data-corrdoc="${d.id}">Por corregir</button>` : ""}
+      </div>
+      ${d.estado === "Por corregir" && d.nota_asesor ? `<div class="correccion">Pedido al cliente: ${esc(d.nota_asesor)}</div>` : ""}
+    </div>`;
+  }).join("");
+  const porId = (id) => docs.find(d => String(d.id) === String(id));
+  document.querySelectorAll("#documentos [data-verdoc]").forEach(b => b.addEventListener("click", () => verDocumento(porId(b.dataset.verdoc), b)));
+  document.querySelectorAll("#documentos [data-revdoc]").forEach(b => b.addEventListener("click", () => conBloqueo(b, async () => {
+    await pedir("POST", "/rest/v1/rpc/revisar_documento", { p_id: Number(b.dataset.revdoc), p_estado: "Revisado", p_nota: null });
+    avisar("Documento marcado como revisado");
+    await cargarDocumentos(s, puede);
+  })));
+  document.querySelectorAll("#documentos [data-corrdoc]").forEach(b => b.addEventListener("click", () => {
+    const d = porId(b.dataset.corrdoc);
+    abrirModal(`<h3>Pedir corrección</h3>
+      <div style="color:var(--gris);font-size:13.5px">${esc(TIPOS_DOC[d.tipo] || "Documento")}. El cliente verá esta nota en la app y podrá enviarlo de nuevo.</div>
+      <label>¿Qué debe corregir?</label>
+      <textarea class="campo" id="notaDoc" rows="3" maxlength="300" placeholder="Ej.: la foto está borrosa, envíala con buena luz"></textarea>
+      ${pieModal("Pedir corrección", "peligro")}`);
+    $("mCancelar").onclick = cerrarModal;
+    $("mOk").onclick = (e) => conBloqueo(e.currentTarget, async () => {
+      await pedir("POST", "/rest/v1/rpc/revisar_documento", { p_id: d.id, p_estado: "Por corregir", p_nota: $("notaDoc").value.trim() });
+      cerrarModal();
+      avisar("Corrección pedida al cliente");
+      await cargarDocumentos(s, puede);
+    });
+  }));
+}
+// Abre el archivo con un enlace temporal (5 minutos); el archivo nunca es público
+async function verDocumento(d, boton) {
+  if (!d) return;
+  const ventana = window.open("", "_blank");
+  await conBloqueo(boton, async () => {
+    try {
+      const r = await pedir("POST", "/storage/v1/object/sign/documentos-solicitud/" + d.ruta.split("/").map(encodeURIComponent).join("/"), { expiresIn: 300 });
+      const url = URL_SUPA + "/storage/v1" + (r.signedURL || r.signedUrl);
+      if (ventana) ventana.location.href = url; else window.location.href = url;
+    } catch (e) {
+      if (ventana) ventana.close();
+      throw e;
+    }
+  });
+}
+
 async function enviarMensaje(s) {
   const t = $("nuevoMensaje").value.trim();
   if (!t) return;
