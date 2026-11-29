@@ -341,6 +341,7 @@
       <div id="vistaResumen"></div>
       <div id="vistaSolicitudes" class="oculto"></div>
       <div id="vistaEquipo" class="oculto"></div>
+      <div id="vistaAjustes" class="oculto"></div>
       <div class="legal">Sur Finanzas · Información confidencial. No la compartas fuera de la empresa. Registrar o revisar una solicitud no implica su aprobación.</div>
     </main>
   </div>
@@ -371,6 +372,7 @@ const ICONOS = {
   resumen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>',
   solicitudes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
   equipo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.6.1 4.6 1.5 5.4 4.3"/></svg>',
+  ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>',
   buscar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
 };
 
@@ -379,6 +381,7 @@ let solicitudes = [], asesores = [];
 let vista = "resumen", filtro = "activas", orden = "recientes", busqueda = "";
 let abiertaId = null, ultimaCarga = null;
 let docsPorRevisar = {}; // solicitud_id -> documentos sin revisar
+let ajustes = [], ajustesInstalados = true;
 
 const $ = (id) => document.getElementById(id);
 const esAdmin = () => yo && yo.rol === "administrador";
@@ -418,6 +421,11 @@ function compacto(v) {
 }
 function estadoDe(clave) { return ESTADOS.find(e => e.clave === clave) || { corto: clave, css: "finalizada", color: "#A3B1C6" }; }
 function chip(estado) { const e = estadoDe(estado); return `<span class="chip ${e.css}">${esc(e.corto)}</span>`; }
+function chipDecision(s) {
+  if (s.decision === "Aprobada") return s.desembolsado_en ? ' <span class="chip completa">Desembolsado</span>' : ' <span class="chip completa">Aprobada</span>';
+  if (s.decision === "Negada") return ' <span class="chip alerta">No aprobada</span>';
+  return "";
+}
 function chipDocs(s) {
   const n = docsPorRevisar[s.id] || 0;
   return n ? ` <span class="chip pendiente">${n} doc${n > 1 ? "s" : ""} por revisar</span>` : "";
@@ -536,20 +544,21 @@ function opcionesMenu() {
     { id: "resumen", texto: "Resumen" },
     { id: "solicitudes", texto: esAdmin() ? "Solicitudes" : "Mis solicitudes", cuenta: () => solicitudes.filter(activa).length }
   ];
+  o.push({ id: "ajustes", texto: "Ajustes de saldo", cuenta: () => ajustes.filter(a => a.estado === "Pendiente").length });
   if (esAdmin()) o.push({ id: "equipo", texto: "Equipo" });
   return o;
 }
 function pintarMenu() {
   const o = opcionesMenu();
   $("menu").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto)}${x.cuenta ? `<span class="cuenta num">${x.cuenta()}</span>` : ""}</button>`).join("");
-  $("menuMovil").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto.replace("Mis ", ""))}</button>`).join("");
+  $("menuMovil").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto.replace("Mis ", "").replace(" de saldo", ""))}</button>`).join("");
   document.querySelectorAll("[data-vista]").forEach(b => b.addEventListener("click", () => irA(b.dataset.vista)));
 }
 function irA(v, filtroNuevo) {
   vista = v;
   if (filtroNuevo) filtro = filtroNuevo;
-  ["Resumen", "Solicitudes", "Equipo"].forEach(n => $("vista" + n).classList.toggle("oculto", n.toLowerCase() !== v));
-  const titulos = { resumen: "Resumen", solicitudes: esAdmin() ? "Solicitudes" : "Mis solicitudes", equipo: "Equipo" };
+  ["Resumen", "Solicitudes", "Equipo", "Ajustes"].forEach(n => $("vista" + n).classList.toggle("oculto", n.toLowerCase() !== v));
+  const titulos = { resumen: "Resumen", solicitudes: esAdmin() ? "Solicitudes" : "Mis solicitudes", equipo: "Equipo", ajustes: "Ajustes de saldo" };
   $("tituloVista").textContent = titulos[v];
   pintarMenu();
   pintarVista();
@@ -564,17 +573,35 @@ function pintarSaludo() {
 }
 
 // ---------- Carga de datos ----------
+async function cargarSolicitudesBase() {
+  const base = "/rest/v1/solicitudes?select=id,id_solicitud,tipo,monto,moneda,destino,actividad_economica,ingresos_mensuales,antiguedad,ciudad," +
+    "informacion_pendiente,pendientes_asesor,estado,asesor_id,cliente_id,creada_en,actualizada_en,tiene_cuenta_bancaria,productos(nombre)," +
+    "cliente:perfiles!solicitudes_cliente_id_fkey(nombre,telefono,correo,ciudad,tipo_documento,numero_documento)," +
+    "asesor:perfiles!solicitudes_asesor_id_fkey(nombre)&order=creada_en.desc&limit=500";
+  try {
+    return await pedir("GET", base.replace("tiene_cuenta_bancaria,", "tiene_cuenta_bancaria,decision,monto_aprobado,plazo_meses,tasa_ea,motivo_decision,decidido_en,desembolsado_en,"));
+  } catch (e) {
+    if (/decision|monto_aprobado|desembolsado_en|column/i.test(e.message)) return await pedir("GET", base);
+    throw e;
+  }
+}
+async function cargarAjustes() {
+  try {
+    ajustes = await pedir("GET", "/rest/v1/ajustes_saldo?select=*,cliente:perfiles!ajustes_saldo_perfil_id_fkey(nombre),proponente:perfiles!ajustes_saldo_propuesto_por_fkey(nombre),decisor:perfiles!ajustes_saldo_decidido_por_fkey(nombre)&order=id.desc&limit=300");
+    ajustesInstalados = true;
+  } catch (e) {
+    ajustes = [];
+    ajustesInstalados = !/ajustes_saldo|does not exist|schema cache/i.test(e.message);
+  }
+}
 async function cargarTodo(silencioso) {
   try {
     const [sols, eq] = await Promise.all([
-      pedir("GET",
-        "/rest/v1/solicitudes?select=id,id_solicitud,tipo,monto,moneda,destino,actividad_economica,ingresos_mensuales,antiguedad,ciudad," +
-        "informacion_pendiente,pendientes_asesor,estado,asesor_id,creada_en,actualizada_en,tiene_cuenta_bancaria,productos(nombre)," +
-        "cliente:perfiles!solicitudes_cliente_id_fkey(nombre,telefono,correo,ciudad,tipo_documento,numero_documento)," +
-        "asesor:perfiles!solicitudes_asesor_id_fkey(nombre)&order=creada_en.desc&limit=500"),
+      cargarSolicitudesBase(),
       esAdmin() ? pedir("GET", "/rest/v1/perfiles?select=id,nombre,correo,rol,activo&rol=in.(asesor,administrador)&order=nombre.asc") : Promise.resolve([])
     ]);
     solicitudes = sols; asesores = eq;
+    await cargarAjustes();
     docsPorRevisar = {};
     try {
       const docs = await pedir("GET", "/rest/v1/documentos_solicitud?select=solicitud_id&estado=eq.Recibido&limit=2000");
@@ -599,6 +626,7 @@ function pintarVista() {
   if (vista === "resumen") pintarResumen();
   else if (vista === "solicitudes") pintarBandeja();
   else if (vista === "equipo") pintarEquipo();
+  else if (vista === "ajustes") pintarAjustes();
 }
 
 // ---------- Resumen ----------
@@ -763,7 +791,7 @@ function pintarBandeja() {
         <td><b>${esc(c.nombre || "Cliente")}</b><div class="sec">${esc(s.ciudad || c.ciudad || "")}</div></td>
         <td>${esc(producto(s))}</td>
         <td class="der num"><b>${esc(dinero(s.monto))}</b><div class="sec">${esc(s.moneda || "")}</div></td>
-        <td>${chip(s.estado)}${atrasada(s) ? ' <span class="chip alerta">Atrasada</span>' : ""}${chipDocs(s)}</td>
+        <td>${chip(s.estado)}${chipDecision(s)}${atrasada(s) ? ' <span class="chip alerta">Atrasada</span>' : ""}${chipDocs(s)}</td>
         ${esAdmin() ? `<td>${s.asesor ? esc(s.asesor.nombre) : '<span class="chip sin">Sin asignar</span>'}</td>` : ""}
         <td class="sec">${esc(hace(s.actualizada_en))}</td>
       </tr>`; }).join("")}
@@ -771,7 +799,7 @@ function pintarBandeja() {
     </div>
     <div class="lista-movil">
       ${lista.length ? lista.map(s => { const c = s.cliente || {}; return `<div class="tarjeta ficha" data-abrir="${s.id}">
-        <div class="arriba"><span class="sol">${esc(s.id_solicitud)}</span><span>${chip(s.estado)}${chipDocs(s)}</span></div>
+        <div class="arriba"><span class="sol">${esc(s.id_solicitud)}</span><span>${chip(s.estado)}${chipDecision(s)}${chipDocs(s)}</span></div>
         <div class="nom">${esc(c.nombre || "Cliente")}</div>
         <div class="meta"><span>${esc(producto(s))}</span><span class="monto num">${esc(dinero(s.monto, s.moneda))}</span></div>
         <div class="meta"><span>${s.asesor ? "Asesor: " + esc(s.asesor.nombre) : (esAdmin() ? '<span class="chip sin">Sin asignar</span>' : "")}</span><span>${atrasada(s) ? '<span class="chip alerta">Atrasada</span>' : esc(hace(s.actualizada_en))}</span></div>
@@ -870,6 +898,10 @@ function abrirDetalle(id) {
           <div class="aviso" style="margin-top:12px">Indica qué datos tiene la solicitud. No es una calificación de crédito ni una aprobación.</div>
         </div>
 
+        <div class="bloque" id="bloqueCredito">${bloqueCredito(s)}</div>
+
+        <div class="bloque"><h4>Cuenta Sur Finanzas del cliente</h4><div id="cuentasCliente"><div class="sec">Cargando…</div></div></div>
+
         <div class="bloque"><h4>Cliente</h4><div class="datos">
           ${dato("Nombre", c.nombre)}${dato("Teléfono", c.telefono)}${dato("Correo", c.correo)}
           ${dato("Ciudad", s.ciudad || c.ciudad)}${dato("Documento", c.tipo_documento ? c.tipo_documento + " " + (c.numero_documento || "") : "")}
@@ -922,7 +954,162 @@ function abrirDetalle(id) {
   }));
   if ($("btnMensaje")) $("btnMensaje").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => enviarMensaje(s)));
   if ($("btnNota")) $("btnNota").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => guardarNota(s)));
-  cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede);
+  cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede); cargarCuentasCliente(s, puede);
+  document.querySelectorAll("#bloqueCredito [data-credito]").forEach(b => b.addEventListener("click", () => accionCredito(b.dataset.credito, s, b)));
+}
+
+// ---------- Decisión del crédito (solo administración) ----------
+function bloqueCredito(s) {
+  if (!("decision" in s)) {
+    return `<h4>Decisión del crédito</h4><div class="sec">Falta instalar saldos_y_creditos.sql en Supabase para aprobar créditos.</div>`;
+  }
+  const abierta = s.estado !== "Finalizada";
+  let cuerpo;
+  if (s.decision === "Aprobada") {
+    cuerpo = `<div class="datos">
+        ${dato("Monto aprobado", dinero(s.monto_aprobado, "USD"))}${dato("Plazo", s.plazo_meses + " meses")}
+        ${dato("Tasa", s.tasa_ea + " % E.A.")}${dato("Aprobado", fecha(s.decidido_en))}
+      </div>
+      ${s.desembolsado_en ? `<div class="aviso" style="background:var(--verdeSuave);color:var(--verde)">Desembolsado el ${esc(fecha(s.desembolsado_en))}.</div>`
+        : esAdmin() ? `<div class="acciones" style="margin-top:12px"><button class="boton primario" data-credito="desembolsar">Desembolsar ${esc(dinero(s.monto_aprobado, "USD"))}</button></div>`
+        : '<div class="aviso">Pendiente de desembolso por administración.</div>'}`;
+  } else if (s.decision === "Negada") {
+    cuerpo = `<div class="aviso error">No aprobado el ${esc(fecha(s.decidido_en))}. Motivo: ${esc(s.motivo_decision || "")}</div>`;
+  } else {
+    cuerpo = `<div class="sec" style="font-size:13px">Aún sin decisión. Revisa el perfil del prospecto y los documentos antes de decidir.</div>
+      ${esAdmin() && abierta ? `<div class="acciones" style="margin-top:12px"><button class="boton verde" data-credito="aprobar">Aprobar crédito</button><button class="boton peligro" data-credito="negar">No aprobar</button></div>`
+        : !esAdmin() ? '<div class="aviso">Solo administración aprueba o niega créditos.</div>' : ""}`;
+  }
+  const chipDecision = s.decision === "Aprobada" ? '<span class="chip completa">Aprobada</span>' : s.decision === "Negada" ? '<span class="chip alerta">No aprobada</span>' : '<span class="chip sin">Sin decisión</span>';
+  return `<h4>Decisión del crédito <small>${chipDecision}</small></h4>${cuerpo}`;
+}
+function accionCredito(tipo, s, boton) {
+  if (tipo === "aprobar") {
+    abrirModal(`<h3>Aprobar ${esc(s.id_solicitud)}</h3>
+      <div style="color:var(--gris);font-size:13.5px">Solicitado: ${esc(dinero(s.monto, s.moneda))}. El monto aprobado es en USD. La tasa no puede superar la tasa de usura vigente.</div>
+      <label>Monto aprobado (USD)</label><input class="campo" id="cMonto" type="number" min="1" step="0.01" value="${s.moneda === "USD" && s.monto ? Number(s.monto) : ""}">
+      <label>Plazo (meses)</label><input class="campo" id="cPlazo" type="number" min="1" max="120" step="1">
+      <label>Tasa efectiva anual (% E.A.)</label><input class="campo" id="cTasa" type="number" min="0.01" max="99" step="0.01">
+      <label>Nota (opcional)</label><input class="campo" id="cNota" maxlength="300" placeholder="Condiciones o comentarios">
+      <div class="aviso">El cliente recibirá un aviso en la app con el monto, el plazo y la tasa.</div>
+      ${pieModal("Aprobar", "verde")}`);
+    return alConfirmar(async () => {
+      const r = await pedir("POST", "/rest/v1/rpc/decidir_credito", { p_id_solicitud: s.id_solicitud, p_aprobar: true,
+        p_monto: Number($("cMonto").value), p_plazo: parseInt($("cPlazo").value, 10), p_tasa: Number($("cTasa").value), p_motivo: $("cNota").value.trim() || null });
+      avisar(r || "Crédito aprobado");
+    });
+  }
+  if (tipo === "negar") {
+    abrirModal(`<h3>No aprobar ${esc(s.id_solicitud)}</h3>
+      <div style="color:var(--gris);font-size:13.5px">La solicitud quedará finalizada y el cliente verá este motivo en sus notificaciones.</div>
+      <label>Motivo</label><textarea class="campo" id="cMotivo" rows="3" maxlength="300" placeholder="Ej.: los ingresos soportados no alcanzan para la cuota"></textarea>
+      ${pieModal("No aprobar", "peligro")}`);
+    return alConfirmar(async () => {
+      const r = await pedir("POST", "/rest/v1/rpc/decidir_credito", { p_id_solicitud: s.id_solicitud, p_aprobar: false, p_motivo: $("cMotivo").value.trim() });
+      avisar(r || "Solicitud no aprobada");
+    });
+  }
+  if (tipo === "desembolsar") {
+    abrirModal(`<h3>Desembolsar ${esc(s.id_solicitud)}</h3>
+      <div style="color:var(--gris);font-size:13.5px">Se abonarán <b>${esc(dinero(s.monto_aprobado, "USD"))}</b> a la cuenta Sur Finanzas activa del cliente y la solicitud quedará finalizada. Esta acción no se puede deshacer.</div>
+      <label>Nota (opcional)</label><input class="campo" id="cNotaDes" maxlength="200">
+      ${pieModal("Desembolsar")}`);
+    return alConfirmar(async () => {
+      const r = await pedir("POST", "/rest/v1/rpc/desembolsar_solicitud", { p_id_solicitud: s.id_solicitud, p_nota: $("cNotaDes").value.trim() || null });
+      avisar(r || "Desembolso listo");
+    });
+  }
+}
+
+// ---------- Cuenta del cliente y propuesta de ajuste ----------
+async function cargarCuentasCliente(s, puede) {
+  let cuentas;
+  try {
+    cuentas = await pedir("POST", "/rest/v1/rpc/cuentas_de_cliente", { p_perfil: s.cliente_id });
+  } catch (e) {
+    if (abiertaId !== s.id) return;
+    $("cuentasCliente").innerHTML = `<div class="sec">${/cuentas_de_cliente|function|schema cache/i.test(e.message) ? "Falta instalar saldos_y_creditos.sql en Supabase." : esc(e.message)}</div>`;
+    return;
+  }
+  if (abiertaId !== s.id) return;
+  if (!cuentas.length) { $("cuentasCliente").innerHTML = '<div class="sec" style="font-size:13px">El cliente no tiene cuenta Sur Finanzas.</div>'; return; }
+  $("cuentasCliente").innerHTML = cuentas.map(c => {
+    const pend = ajustes.find(a => a.cuenta_numero === c.numero && a.estado === "Pendiente");
+    return `<div class="doc">
+      <div class="ico">USD</div>
+      <div class="info"><b>${esc(c.numero)}</b><span>${c.activa ? esc(c.estado) : "Inactiva"}</span></div>
+      <b class="num" style="font-size:16px">${esc(dinero(c.saldo, "USD"))}</b>
+      <div class="acciones">${puede && !pend ? `<button class="boton claro" data-ajustar="${esc(c.numero)}">Proponer ajuste</button>` : ""}</div>
+      ${pend ? `<div class="correccion" style="background:var(--ambarSuave);color:var(--ambar)">Ajuste pendiente de aprobación: ${pend.tipo === "abono" ? "+" : "−"} ${esc(dinero(pend.monto, "USD"))} · ${esc(pend.motivo)}</div>` : ""}
+    </div>`;
+  }).join("");
+  document.querySelectorAll("#cuentasCliente [data-ajustar]").forEach(b => b.addEventListener("click", () => proponerAjuste(b.dataset.ajustar, s)));
+}
+function proponerAjuste(cuenta, s) {
+  abrirModal(`<h3>Proponer ajuste de saldo</h3>
+    <div style="color:var(--gris);font-size:13.5px">Cuenta ${esc(cuenta)} · ${esc((s.cliente || {}).nombre || "")}. Doble aprobación: otra persona de administración debe aprobarlo antes de aplicarse.</div>
+    <label>Tipo</label>
+    <select class="campo" id="aTipo"><option value="abono">Abono (sube el saldo)</option><option value="cargo">Cargo (baja el saldo)</option></select>
+    <label>Monto (USD)</label><input class="campo" id="aMonto" type="number" min="0.01" step="0.01">
+    <label>Motivo (queda en la auditoría)</label><textarea class="campo" id="aMotivo" rows="3" maxlength="300" placeholder="Ej.: corrección de recarga duplicada del 26 de noviembre"></textarea>
+    <label>Soporte (opcional)</label><input class="campo" id="aSoporte" maxlength="120" placeholder="N.º de radicado, comprobante o acta">
+    ${pieModal("Enviar a aprobación")}`);
+  alConfirmar(async () => {
+    await pedir("POST", "/rest/v1/rpc/proponer_ajuste_saldo", { p_cuenta: cuenta, p_tipo: $("aTipo").value, p_monto: Number($("aMonto").value), p_motivo: $("aMotivo").value.trim(), p_soporte: $("aSoporte").value.trim() || null });
+    avisar("Ajuste enviado a aprobación");
+  });
+}
+
+// ---------- Vista de ajustes de saldo ----------
+function pintarAjustes() {
+  if (!ajustesInstalados) {
+    $("vistaAjustes").innerHTML = '<div class="tarjeta"><div class="vacio">Falta instalar saldos_y_creditos.sql en Supabase.</div></div>';
+    return;
+  }
+  const pendientes = ajustes.filter(a => a.estado === "Pendiente");
+  const historial = ajustes.filter(a => a.estado !== "Pendiente");
+  const fila = (a, conAcciones) => `<div class="doc">
+      <div class="ico" style="${a.tipo === "abono" ? "background:var(--verdeSuave);color:var(--verde)" : "background:var(--rojoSuave);color:var(--rojo)"}">${a.tipo === "abono" ? "+" : "−"}</div>
+      <div class="info"><b>${esc(dinero(a.monto, "USD"))} · ${esc(a.cuenta_numero)} · ${esc(a.cliente ? a.cliente.nombre : "")}</b>
+        <span>${esc(a.motivo)}${a.soporte ? " · Soporte: " + esc(a.soporte) : ""}</span>
+        <span style="display:block">Propuso ${esc(a.proponente ? a.proponente.nombre : "")} · ${esc(fecha(a.propuesto_en))}${a.decidido_en ? " · " + esc(a.estado) + " por " + esc(a.decisor ? a.decisor.nombre : "") + " · " + esc(fecha(a.decidido_en)) : ""}</span>
+        ${a.nota_decision ? `<span style="display:block">Nota: ${esc(a.nota_decision)}</span>` : ""}
+        ${a.estado === "Aprobado" && a.saldo_antes != null ? `<span style="display:block">Saldo: ${esc(dinero(a.saldo_antes, "USD"))} → ${esc(dinero(a.saldo_despues, "USD"))}</span>` : ""}</div>
+      <span class="chip ${a.estado === "Aprobado" ? "completa" : a.estado === "Rechazado" ? "alerta" : "pendiente"}">${esc(a.estado)}</span>
+      ${conAcciones ? `<div class="acciones">${a.propuesto_por === yo.id ? '<span class="sec">Debe aprobarlo otra persona</span>'
+        : `<button class="boton verde" data-aprobaraj="${a.id}">Aprobar</button><button class="boton peligro" data-rechazaraj="${a.id}">Rechazar</button>`}</div>` : ""}
+    </div>`;
+  $("vistaAjustes").innerHTML = `
+    <div class="aviso" style="margin:0 0 14px">Doble aprobación: el asesor propone el ajuste desde la ficha de la solicitud (Cuenta del cliente) y otra persona de administración lo aprueba. Cada paso queda en la auditoría.</div>
+    <div class="tarjeta" style="margin-bottom:16px">
+      <div class="cab"><h3>Pendientes de aprobación</h3><span>${pendientes.length}</span></div>
+      <div class="cuerpo">${pendientes.length ? pendientes.map(a => fila(a, esAdmin())).join("") : '<div class="vacio">No hay ajustes pendientes.</div>'}</div>
+    </div>
+    <div class="tarjeta">
+      <div class="cab"><h3>Historial</h3><span>${historial.length}</span></div>
+      <div class="cuerpo">${historial.length ? historial.map(a => fila(a, false)).join("") : '<div class="vacio">Aún no hay ajustes decididos.</div>'}</div>
+    </div>`;
+  document.querySelectorAll("#vistaAjustes [data-aprobaraj]").forEach(b => b.addEventListener("click", () => {
+    const a = ajustes.find(x => String(x.id) === b.dataset.aprobaraj);
+    abrirModal(`<h3>Aprobar ajuste</h3>
+      <div style="color:var(--gris);font-size:13.5px">${a.tipo === "abono" ? "Abono" : "Cargo"} de <b>${esc(dinero(a.monto, "USD"))}</b> a la cuenta ${esc(a.cuenta_numero)}. Se aplica de inmediato y el cliente recibe un aviso.</div>
+      <label>Nota (opcional)</label><input class="campo" id="ajNota" maxlength="300">
+      ${pieModal("Aprobar y aplicar", "verde")}`);
+    alConfirmar(async () => {
+      const r = await pedir("POST", "/rest/v1/rpc/decidir_ajuste_saldo", { p_id: a.id, p_aprobar: true, p_nota: $("ajNota").value.trim() || null });
+      avisar(r || "Ajuste aplicado");
+    });
+  }));
+  document.querySelectorAll("#vistaAjustes [data-rechazaraj]").forEach(b => b.addEventListener("click", () => {
+    const a = ajustes.find(x => String(x.id) === b.dataset.rechazaraj);
+    abrirModal(`<h3>Rechazar ajuste</h3>
+      <label>Motivo del rechazo</label><textarea class="campo" id="ajNota" rows="3" maxlength="300"></textarea>
+      ${pieModal("Rechazar", "peligro")}`);
+    alConfirmar(async () => {
+      await pedir("POST", "/rest/v1/rpc/decidir_ajuste_saldo", { p_id: a.id, p_aprobar: false, p_nota: $("ajNota").value.trim() });
+      avisar("Ajuste rechazado");
+    });
+  }));
 }
 function dato(t, v) { return `<div class="dato"><span>${esc(t)}</span><b>${esc(v || "—")}</b></div>`; }
 function telefonoWhatsApp(t) {
