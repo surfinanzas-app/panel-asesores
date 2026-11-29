@@ -196,7 +196,8 @@
   }
   .ficha { padding: 14px 15px; cursor: pointer; }
   .ficha .arriba { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .ficha .sol { font-weight: 800; color: var(--marino); }
+  .ficha .sol { font-weight: 800; color: var(--marino); white-space: nowrap; }
+  .ficha .arriba > span:last-child { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   .ficha .nom { font-size: 14px; margin-top: 4px; }
   .ficha .meta { font-size: 12px; color: var(--gris); margin-top: 3px; display: flex; justify-content: space-between; gap: 8px; }
   .ficha .monto { font-weight: 750; color: var(--tinta); font-size: 14px; }
@@ -377,6 +378,7 @@ let sesion = null, yo = null;
 let solicitudes = [], asesores = [];
 let vista = "resumen", filtro = "activas", orden = "recientes", busqueda = "";
 let abiertaId = null, ultimaCarga = null;
+let docsPorRevisar = {}; // solicitud_id -> documentos sin revisar
 
 const $ = (id) => document.getElementById(id);
 const esAdmin = () => yo && yo.rol === "administrador";
@@ -416,6 +418,10 @@ function compacto(v) {
 }
 function estadoDe(clave) { return ESTADOS.find(e => e.clave === clave) || { corto: clave, css: "finalizada", color: "#A3B1C6" }; }
 function chip(estado) { const e = estadoDe(estado); return `<span class="chip ${e.css}">${esc(e.corto)}</span>`; }
+function chipDocs(s) {
+  const n = docsPorRevisar[s.id] || 0;
+  return n ? ` <span class="chip pendiente">${n} doc${n > 1 ? "s" : ""} por revisar</span>` : "";
+}
 function iniciales(n) { return String(n || "?").trim().split(/\s+/).slice(0, 2).map(p => p[0]).join("").toUpperCase(); }
 function primerNombre(n) { return String(n || "").trim().split(/\s+/)[0] || ""; }
 function producto(s) { return s.productos ? s.productos.nombre : (s.tipo || "Solicitud"); }
@@ -569,6 +575,11 @@ async function cargarTodo(silencioso) {
       esAdmin() ? pedir("GET", "/rest/v1/perfiles?select=id,nombre,correo,rol,activo&rol=in.(asesor,administrador)&order=nombre.asc") : Promise.resolve([])
     ]);
     solicitudes = sols; asesores = eq;
+    docsPorRevisar = {};
+    try {
+      const docs = await pedir("GET", "/rest/v1/documentos_solicitud?select=solicitud_id&estado=eq.Recibido&limit=2000");
+      docs.forEach(d => { docsPorRevisar[d.solicitud_id] = (docsPorRevisar[d.solicitud_id] || 0) + 1; });
+    } catch (_) { /* bóveda sin instalar: no pasa nada */ }
     ultimaCarga = new Date().toISOString();
   } catch (e) {
     if (!silencioso) avisar(e.message, true);
@@ -624,7 +635,7 @@ function pintarResumen() {
   const maxProd = productos.length ? productos[0][1] : 1;
 
   // Lo que requiere atención: sin asignar primero, luego las más antiguas
-  const atencion = act.filter(s => (esAdmin() && !s.asesor_id) || atrasada(s) || s.estado === ESTADOS[0].clave)
+  const atencion = act.filter(s => (esAdmin() && !s.asesor_id) || atrasada(s) || s.estado === ESTADOS[0].clave || docsPorRevisar[s.id])
     .sort((a, b) => (a.asesor_id ? 1 : 0) - (b.asesor_id ? 1 : 0) || new Date(a.actualizada_en) - new Date(b.actualizada_en))
     .slice(0, 6);
 
@@ -707,6 +718,7 @@ function filtrarLista() {
     if (filtro === "activas" && !activa(s)) return false;
     if (filtro === "sin_asignar" && (s.asesor_id || !activa(s))) return false;
     if (filtro === "atrasadas" && !atrasada(s)) return false;
+    if (filtro === "docs" && !docsPorRevisar[s.id]) return false;
     if (ESTADOS.some(e => e.clave === filtro) && s.estado !== filtro) return false;
     if (!q) return true;
     const c = s.cliente || {};
@@ -725,6 +737,7 @@ function pintarBandeja() {
     ...(esAdmin() ? [{ id: "sin_asignar", texto: "Sin asignar", n: cuenta(s => !s.asesor_id && activa(s)) }] : []),
     ...ESTADOS.map(e => ({ id: e.clave, texto: e.corto, n: cuenta(s => s.estado === e.clave) })),
     { id: "atrasadas", texto: "Atrasadas", n: cuenta(atrasada) },
+    { id: "docs", texto: "Docs por revisar", n: cuenta(s => !!docsPorRevisar[s.id]) },
     { id: "todas", texto: "Todas", n: solicitudes.length }
   ];
   const lista = filtrarLista();
@@ -750,7 +763,7 @@ function pintarBandeja() {
         <td><b>${esc(c.nombre || "Cliente")}</b><div class="sec">${esc(s.ciudad || c.ciudad || "")}</div></td>
         <td>${esc(producto(s))}</td>
         <td class="der num"><b>${esc(dinero(s.monto))}</b><div class="sec">${esc(s.moneda || "")}</div></td>
-        <td>${chip(s.estado)}${atrasada(s) ? ' <span class="chip alerta">Atrasada</span>' : ""}</td>
+        <td>${chip(s.estado)}${atrasada(s) ? ' <span class="chip alerta">Atrasada</span>' : ""}${chipDocs(s)}</td>
         ${esAdmin() ? `<td>${s.asesor ? esc(s.asesor.nombre) : '<span class="chip sin">Sin asignar</span>'}</td>` : ""}
         <td class="sec">${esc(hace(s.actualizada_en))}</td>
       </tr>`; }).join("")}
@@ -758,7 +771,7 @@ function pintarBandeja() {
     </div>
     <div class="lista-movil">
       ${lista.length ? lista.map(s => { const c = s.cliente || {}; return `<div class="tarjeta ficha" data-abrir="${s.id}">
-        <div class="arriba"><span class="sol">${esc(s.id_solicitud)}</span>${chip(s.estado)}</div>
+        <div class="arriba"><span class="sol">${esc(s.id_solicitud)}</span><span>${chip(s.estado)}${chipDocs(s)}</span></div>
         <div class="nom">${esc(c.nombre || "Cliente")}</div>
         <div class="meta"><span>${esc(producto(s))}</span><span class="monto num">${esc(dinero(s.monto, s.moneda))}</span></div>
         <div class="meta"><span>${s.asesor ? "Asesor: " + esc(s.asesor.nombre) : (esAdmin() ? '<span class="chip sin">Sin asignar</span>' : "")}</span><span>${atrasada(s) ? '<span class="chip alerta">Atrasada</span>' : esc(hace(s.actualizada_en))}</span></div>
@@ -970,7 +983,9 @@ function pesoArchivo(b) {
 async function cargarDocumentos(s, puede) {
   let docs;
   try {
-    docs = await pedir("GET", `/rest/v1/documentos_solicitud?select=id,tipo,nombre_archivo,ruta,mime,tamano_bytes,estado,nota_asesor,creado_en&solicitud_id=eq.${s.id}&order=id.desc`);
+    const ruta = `/rest/v1/documentos_solicitud?select=id,tipo,cara,nombre_archivo,ruta,mime,tamano_bytes,estado,nota_asesor,creado_en&solicitud_id=eq.${s.id}&order=id.desc`;
+    try { docs = await pedir("GET", ruta); }
+    catch (e1) { if (/cara/.test(e1.message)) docs = await pedir("GET", ruta.replace("tipo,cara,", "tipo,")); else throw e1; }
   } catch (e) {
     if (abiertaId !== s.id) return;
     const falta = /documentos_solicitud|does not exist|schema cache/i.test(e.message);
@@ -986,7 +1001,7 @@ async function cargarDocumentos(s, puede) {
     const ext = d.mime === "application/pdf" ? "PDF" : "IMG";
     return `<div class="doc">
       <div class="ico">${ext}</div>
-      <div class="info"><b>${esc(TIPOS_DOC[d.tipo] || "Documento")}</b><span>${esc(d.nombre_archivo)} · ${esc(pesoArchivo(d.tamano_bytes))} · ${esc(fecha(d.creado_en))}</span></div>
+      <div class="info"><b>${esc(TIPOS_DOC[d.tipo] || "Documento")}${d.cara === "frente" ? " · Frente" : d.cara === "reverso" ? " · Reverso" : ""}</b><span>${esc(d.nombre_archivo)} · ${esc(pesoArchivo(d.tamano_bytes))} · ${esc(fecha(d.creado_en))}</span></div>
       <span class="chip ${css}">${esc(d.estado)}</span>
       <div class="acciones">
         <button class="boton claro" data-verdoc="${d.id}">Ver</button>
@@ -1002,6 +1017,7 @@ async function cargarDocumentos(s, puede) {
     await pedir("POST", "/rest/v1/rpc/revisar_documento", { p_id: Number(b.dataset.revdoc), p_estado: "Revisado", p_nota: null });
     avisar("Documento marcado como revisado");
     await cargarDocumentos(s, puede);
+    cargarTodo(true);
   })));
   document.querySelectorAll("#documentos [data-corrdoc]").forEach(b => b.addEventListener("click", () => {
     const d = porId(b.dataset.corrdoc);
