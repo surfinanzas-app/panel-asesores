@@ -104,6 +104,7 @@
     nav.movil-inf button { flex: 1; background: transparent; border: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 650; color: var(--gris); padding: 6px; border-radius: 10px; }
     nav.movil-inf button svg { width: 21px; height: 21px; }
     nav.movil-inf button.activa { color: var(--azul); background: var(--azulSuave); }
+    nav.movil-inf.cinco button { font-size: 10px; padding: 6px 2px; }
     .barra-sup { padding: 16px 16px 4px; }
     .barra-sup h1 { font-size: 20px; }
     main { padding: 10px 16px 100px; }
@@ -267,7 +268,7 @@
 
   /* Ventanas */
   .modal-fondo { position: fixed; inset: 0; background: rgba(10,31,79,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 40; }
-  .modal { background: #fff; border-radius: 18px; padding: 22px; width: 100%; max-width: 440px; box-shadow: 0 30px 60px rgba(10,31,79,.3); }
+  .modal { background: #fff; border-radius: 18px; padding: 22px; width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; box-shadow: 0 30px 60px rgba(10,31,79,.3); }
   .modal h3 { margin: 0 0 4px; color: var(--marino); }
   .modal .pie-modal { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
   .aviso-flotante { position: fixed; left: 50%; bottom: 86px; transform: translateX(-50%); background: var(--marino); color: #fff; padding: 11px 16px; border-radius: 12px; font-size: 13.5px; z-index: 50; box-shadow: 0 12px 30px rgba(10,31,79,.3); max-width: 90vw; }
@@ -342,6 +343,7 @@
       <div id="vistaSolicitudes" class="oculto"></div>
       <div id="vistaEquipo" class="oculto"></div>
       <div id="vistaAjustes" class="oculto"></div>
+      <div id="vistaCondiciones" class="oculto"></div>
       <div class="legal">Sur Finanzas · Información confidencial. No la compartas fuera de la empresa. Registrar o revisar una solicitud no implica su aprobación.</div>
     </main>
   </div>
@@ -372,6 +374,7 @@ const ICONOS = {
   resumen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>',
   solicitudes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
   equipo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.6.1 4.6 1.5 5.4 4.3"/></svg>',
+  condiciones: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>',
   ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>',
   buscar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
 };
@@ -381,7 +384,7 @@ let solicitudes = [], asesores = [];
 let vista = "resumen", filtro = "activas", orden = "recientes", busqueda = "";
 let abiertaId = null, ultimaCarga = null;
 let docsPorRevisar = {}; // solicitud_id -> documentos sin revisar
-let ajustes = [], ajustesInstalados = true;
+let ajustes = [], ajustesInstalados = true, motivos = [];
 
 const $ = (id) => document.getElementById(id);
 const esAdmin = () => yo && yo.rol === "administrador";
@@ -545,6 +548,7 @@ function opcionesMenu() {
     { id: "solicitudes", texto: esAdmin() ? "Solicitudes" : "Mis solicitudes", cuenta: () => solicitudes.filter(activa).length }
   ];
   o.push({ id: "ajustes", texto: "Ajustes de saldo", cuenta: () => ajustes.filter(a => a.estado === "Pendiente").length });
+  if (esAdmin()) o.push({ id: "condiciones", texto: "Condiciones" });
   if (esAdmin()) o.push({ id: "equipo", texto: "Equipo" });
   return o;
 }
@@ -552,13 +556,15 @@ function pintarMenu() {
   const o = opcionesMenu();
   $("menu").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto)}${x.cuenta ? `<span class="cuenta num">${x.cuenta()}</span>` : ""}</button>`).join("");
   $("menuMovil").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto.replace("Mis ", "").replace(" de saldo", ""))}</button>`).join("");
+  $("menuMovil").classList.toggle("cinco", o.length > 4);
   document.querySelectorAll("[data-vista]").forEach(b => b.addEventListener("click", () => irA(b.dataset.vista)));
 }
 function irA(v, filtroNuevo) {
   vista = v;
   if (filtroNuevo) filtro = filtroNuevo;
-  ["Resumen", "Solicitudes", "Equipo", "Ajustes"].forEach(n => $("vista" + n).classList.toggle("oculto", n.toLowerCase() !== v));
-  const titulos = { resumen: "Resumen", solicitudes: esAdmin() ? "Solicitudes" : "Mis solicitudes", equipo: "Equipo", ajustes: "Ajustes de saldo" };
+  if (v === "condiciones") $("vistaCondiciones").innerHTML = "";
+  ["Resumen", "Solicitudes", "Equipo", "Ajustes", "Condiciones"].forEach(n => $("vista" + n).classList.toggle("oculto", n.toLowerCase() !== v));
+  const titulos = { resumen: "Resumen", solicitudes: esAdmin() ? "Solicitudes" : "Mis solicitudes", equipo: "Equipo", ajustes: "Ajustes de saldo", condiciones: "Condiciones de crédito" };
   $("tituloVista").textContent = titulos[v];
   pintarMenu();
   pintarVista();
@@ -579,7 +585,13 @@ async function cargarSolicitudesBase() {
     "cliente:perfiles!solicitudes_cliente_id_fkey(nombre,telefono,correo,ciudad,tipo_documento,numero_documento)," +
     "asesor:perfiles!solicitudes_asesor_id_fkey(nombre)&order=creada_en.desc&limit=500";
   try {
-    return await pedir("GET", base.replace("tiene_cuenta_bancaria,", "tiene_cuenta_bancaria,decision,monto_aprobado,plazo_meses,tasa_ea,motivo_decision,decidido_en,desembolsado_en,"));
+    try {
+      return await pedir("GET", base.replace("tiene_cuenta_bancaria,", "tiene_cuenta_bancaria,producto_id,decision,monto_aprobado,plazo_meses,tasa_ea,motivo_decision,decidido_en,desembolsado_en,")
+        .replace("tipo_documento,numero_documento)", "tipo_documento,numero_documento,actividad_economica,ingresos_rango,antiguedad_laboral,empresa_razon_social,empresa_nit)"));
+    } catch (e1) {
+      if (!/column/i.test(e1.message)) throw e1;
+      return await pedir("GET", base.replace("tiene_cuenta_bancaria,", "tiene_cuenta_bancaria,producto_id,decision,monto_aprobado,plazo_meses,tasa_ea,motivo_decision,decidido_en,desembolsado_en,"));
+    }
   } catch (e) {
     if (/decision|monto_aprobado|desembolsado_en|column/i.test(e.message)) return await pedir("GET", base);
     throw e;
@@ -602,6 +614,7 @@ async function cargarTodo(silencioso) {
     ]);
     solicitudes = sols; asesores = eq;
     await cargarAjustes();
+    try { motivos = await pedir("GET", "/rest/v1/motivos_ajuste?select=codigo,tipo,nombre,requiere_movimiento&activo=eq.true&order=orden.asc"); } catch (_) { motivos = []; }
     docsPorRevisar = {};
     try {
       const docs = await pedir("GET", "/rest/v1/documentos_solicitud?select=solicitud_id&estado=eq.Recibido&limit=2000");
@@ -627,6 +640,7 @@ function pintarVista() {
   else if (vista === "solicitudes") pintarBandeja();
   else if (vista === "equipo") pintarEquipo();
   else if (vista === "ajustes") pintarAjustes();
+  else if (vista === "condiciones") { if (!$("vistaCondiciones").innerHTML) pintarCondiciones(); }
 }
 
 // ---------- Resumen ----------
@@ -834,6 +848,7 @@ function perfilProspecto(s) {
 }
 function cerrarDetalle() {
   abiertaId = null;
+  if (typeof relojCuentas !== "undefined") clearInterval(relojCuentas);
   $("capaDetalle").innerHTML = "";
   $("capaDetalle").classList.add("oculto");
   document.body.style.overflow = "";
@@ -984,24 +999,10 @@ function bloqueCredito(s) {
   return `<h4>Decisión del crédito <small>${chipDecision}</small></h4>${cuerpo}`;
 }
 function accionCredito(tipo, s, boton) {
-  if (tipo === "aprobar") {
-    abrirModal(`<h3>Aprobar ${esc(s.id_solicitud)}</h3>
-      <div style="color:var(--gris);font-size:13.5px">Solicitado: ${esc(dinero(s.monto, s.moneda))}. El monto aprobado es en USD. La tasa no puede superar la tasa de usura vigente.</div>
-      <label>Monto aprobado (USD)</label><input class="campo" id="cMonto" type="number" min="1" step="0.01" value="${s.moneda === "USD" && s.monto ? Number(s.monto) : ""}">
-      <label>Plazo (meses)</label><input class="campo" id="cPlazo" type="number" min="1" max="120" step="1">
-      <label>Tasa efectiva anual (% E.A.)</label><input class="campo" id="cTasa" type="number" min="0.01" max="99" step="0.01">
-      <label>Nota (opcional)</label><input class="campo" id="cNota" maxlength="300" placeholder="Condiciones o comentarios">
-      <div class="aviso">El cliente recibirá un aviso en la app con el monto, el plazo y la tasa.</div>
-      ${pieModal("Aprobar", "verde")}`);
-    return alConfirmar(async () => {
-      const r = await pedir("POST", "/rest/v1/rpc/decidir_credito", { p_id_solicitud: s.id_solicitud, p_aprobar: true,
-        p_monto: Number($("cMonto").value), p_plazo: parseInt($("cPlazo").value, 10), p_tasa: Number($("cTasa").value), p_motivo: $("cNota").value.trim() || null });
-      avisar(r || "Crédito aprobado");
-    });
-  }
+  if (tipo === "aprobar") return abrirAprobacion(s);
   if (tipo === "negar") {
     abrirModal(`<h3>No aprobar ${esc(s.id_solicitud)}</h3>
-      <div style="color:var(--gris);font-size:13.5px">La solicitud quedará finalizada y el cliente verá este motivo en sus notificaciones.</div>
+      <div style="color:var(--gris);font-size:13.5px">La solicitud quedará finalizada y el cliente verá este motivo en el aviso "Crédito no aprobado".</div>
       <label>Motivo</label><textarea class="campo" id="cMotivo" rows="3" maxlength="300" placeholder="Ej.: los ingresos soportados no alcanzan para la cuota"></textarea>
       ${pieModal("No aprobar", "peligro")}`);
     return alConfirmar(async () => {
@@ -1021,49 +1022,205 @@ function accionCredito(tipo, s, boton) {
   }
 }
 
-// ---------- Cuenta del cliente y propuesta de ajuste ----------
-async function cargarCuentasCliente(s, puede) {
+// Condición validada y vigente del producto (tasa, plazos, usura)
+async function condicionVigente(productoId) {
+  if (!productoId) return null;
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const filas = await pedir("GET", `/rest/v1/config_financiera?select=*&producto_id=eq.${productoId}&estado=eq.validado&order=vigente_desde.desc&limit=10`);
+  return filas.find(c => (!c.vigente_desde || c.vigente_desde <= hoy) && (!c.vigente_hasta || c.vigente_hasta >= hoy)) || null;
+}
+// Cuota fija mensual (sistema francés) a partir de la tasa efectiva anual
+function cuotaMensual(monto, tasaEa, meses, extras) {
+  const i = Math.pow(1 + tasaEa / 100, 1 / 12) - 1;
+  const base = i > 0 ? monto * i / (1 - Math.pow(1 + i, -meses)) : monto / meses;
+  return base + (extras || 0);
+}
+
+async function abrirAprobacion(s) {
+  const c = s.cliente || {};
+  let cond = null, errorCond = "";
+  try { cond = await condicionVigente(s.producto_id); } catch (e) { errorCond = e.message; }
+  const extras = cond ? Number(cond.seguro_mensual || 0) + Number(cond.comision_mensual || 0) : 0;
+  const ingresosUsd = s.moneda === "USD" && s.ingresos_mensuales ? Number(s.ingresos_mensuales) : null;
+  const docsPend = docsPorRevisar[s.id] || 0;
+  abrirModal(`<h3>Aprobar ${esc(s.id_solicitud)}</h3>
+    <div class="bloque" style="margin:10px 0;padding:12px">
+      <h4>Información para decidir</h4>
+      <div class="datos">
+        ${dato("Solicitado", dinero(s.monto, s.moneda))}${dato("Destino", s.destino)}
+        ${dato("Actividad económica", s.actividad_economica || c.actividad_economica)}${dato("Ingresos mensuales", s.ingresos_mensuales != null ? dinero(s.ingresos_mensuales, s.moneda) : "")}
+        ${dato("Antigüedad", s.antiguedad || c.antiguedad_laboral)}${dato("Empresa", c.empresa_razon_social ? c.empresa_razon_social + (c.empresa_nit ? " · NIT " + c.empresa_nit : "") : "")}
+        ${dato("Rango de ingresos (perfil)", c.ingresos_rango)}${dato("Documentos por revisar", String(docsPend))}
+      </div>
+      ${docsPend ? '<div class="aviso error">Hay documentos sin revisar. Revísalos antes de aprobar.</div>' : ""}
+    </div>
+    ${cond ? `<div class="aviso">Condiciones validadas del producto: tasa <b>${esc(cond.tasa_ea)} % E.A.</b> · plazo de ${esc(cond.plazo_min_meses)} a ${esc(cond.plazo_max_meses)} meses · usura ${esc(cond.tasa_usura_ea)} % E.A. (${esc(cond.usura_fecha)}).</div>`
+      : `<div class="aviso error">${errorCond ? esc(errorCond) : "Este producto no tiene condiciones validadas (tasa, plazos y usura). Regístralas en Condiciones de crédito antes de aprobar."}</div>`}
+    <label>Monto aprobado (USD)</label><input class="campo" id="cMonto" type="number" min="1" step="0.01" value="${s.moneda === "USD" && s.monto ? Number(s.monto) : ""}">
+    <label>Plazo (meses)</label><input class="campo" id="cPlazo" type="number" step="1" ${cond ? `min="${cond.plazo_min_meses}" max="${cond.plazo_max_meses}" value="${cond.plazo_min_meses}"` : ""}>
+    <label>Tasa efectiva anual (% E.A.)</label><input class="campo" id="cTasa" type="number" step="0.01" ${cond ? `value="${cond.tasa_ea}" max="${cond.tasa_usura_ea}"` : ""}>
+    <div class="dato" id="cCalculo" style="margin-top:12px"></div>
+    <label>Nota (opcional)</label><input class="campo" id="cNota" maxlength="300" placeholder="Condiciones o comentarios">
+    <div class="aviso">El cliente recibirá el aviso "¡Crédito aprobado!" con el monto, el plazo y la tasa.</div>
+    ${pieModal("Aprobar", "verde")}`);
+  const recalcular = () => {
+    const m = Number($("cMonto").value), n = parseInt($("cPlazo").value, 10), t = Number($("cTasa").value);
+    if (!(m > 0 && n > 0 && t > 0)) { $("cCalculo").innerHTML = '<span>Cuota estimada</span><b>Completa monto, plazo y tasa</b>'; return; }
+    const cuota = cuotaMensual(m, t, n, extras);
+    let html = `<span>Cuota mensual estimada${extras ? " (incluye seguro y comisión)" : ""}</span><b>${esc(dinero(cuota.toFixed(2), "USD"))}</b>
+      <span style="margin-top:4px">Total a pagar: ${esc(dinero((cuota * n).toFixed(2), "USD"))}</span>`;
+    if (ingresosUsd) {
+      const pct = cuota / ingresosUsd * 100;
+      const color = pct <= 30 ? "var(--verde)" : pct <= 40 ? "var(--ambar)" : "var(--rojo)";
+      html += `<span style="margin-top:4px;color:${color};font-weight:700">La cuota es el ${pct.toFixed(1)} % de los ingresos mensuales${pct > 40 ? ": supera el 40 % recomendado" : ""}</span>`;
+    } else if (s.ingresos_mensuales) {
+      html += `<span style="margin-top:4px">Los ingresos están en ${esc(s.moneda)}: compáralos con la cuota en USD.</span>`;
+    }
+    if (cond && t > Number(cond.tasa_usura_ea)) html += '<span style="margin-top:4px;color:var(--rojo);font-weight:700">La tasa supera la usura: no se puede aprobar.</span>';
+    $("cCalculo").innerHTML = html;
+  };
+  ["cMonto", "cPlazo", "cTasa"].forEach(id => $(id).addEventListener("input", recalcular));
+  recalcular();
+  if (!cond) { $("mOk").disabled = true; $("mCancelar").onclick = cerrarModal; return; }
+  alConfirmar(async () => {
+    const r = await pedir("POST", "/rest/v1/rpc/decidir_credito", { p_id_solicitud: s.id_solicitud, p_aprobar: true,
+      p_monto: Number($("cMonto").value), p_plazo: parseInt($("cPlazo").value, 10), p_tasa: Number($("cTasa").value), p_motivo: $("cNota").value.trim() || null });
+    avisar(r || "Crédito aprobado");
+  });
+}
+
+// ---------- Cuenta del cliente: saldo en vivo, bloqueo y propuesta de ajuste ----------
+let relojCuentas = null;
+async function cargarCuentasCliente(s, puede, silencioso) {
   let cuentas;
   try {
     cuentas = await pedir("POST", "/rest/v1/rpc/cuentas_de_cliente", { p_perfil: s.cliente_id });
   } catch (e) {
-    if (abiertaId !== s.id) return;
-    $("cuentasCliente").innerHTML = `<div class="sec">${/cuentas_de_cliente|function|schema cache/i.test(e.message) ? "Falta instalar saldos_y_creditos.sql en Supabase." : esc(e.message)}</div>`;
+    if (abiertaId !== s.id || silencioso) return;
+    $("cuentasCliente").innerHTML = `<div class="sec">${/cuentas_de_cliente|function|schema cache/i.test(e.message) ? "Falta instalar el SQL de la versión 0.9.87 en Supabase." : esc(e.message)}</div>`;
     return;
   }
-  if (abiertaId !== s.id) return;
+  if (abiertaId !== s.id || !$("cuentasCliente")) return;
   if (!cuentas.length) { $("cuentasCliente").innerHTML = '<div class="sec" style="font-size:13px">El cliente no tiene cuenta Sur Finanzas.</div>'; return; }
   $("cuentasCliente").innerHTML = cuentas.map(c => {
     const pend = ajustes.find(a => a.cuenta_numero === c.numero && a.estado === "Pendiente");
+    const bloqueada = c.estado === "Bloqueada";
     return `<div class="doc">
       <div class="ico">USD</div>
-      <div class="info"><b>${esc(c.numero)}</b><span>${c.activa ? esc(c.estado) : "Inactiva"}</span></div>
-      <b class="num" style="font-size:16px">${esc(dinero(c.saldo, "USD"))}</b>
-      <div class="acciones">${puede && !pend ? `<button class="boton claro" data-ajustar="${esc(c.numero)}">Proponer ajuste</button>` : ""}</div>
-      ${pend ? `<div class="correccion" style="background:var(--ambarSuave);color:var(--ambar)">Ajuste pendiente de aprobación: ${pend.tipo === "abono" ? "+" : "−"} ${esc(dinero(pend.monto, "USD"))} · ${esc(pend.motivo)}</div>` : ""}
+      <div class="info"><b>${esc(c.numero)}</b><span class="chip ${bloqueada ? "alerta" : "completa"}" style="margin-top:4px">${bloqueada ? "Bloqueada" : c.activa ? "Activa" : "Inactiva"}</span></div>
+      <div style="text-align:right"><b class="num" style="font-size:16px">${esc(dinero(c.saldo, "USD"))}</b><span class="sec" style="display:block">Saldo en vivo</span></div>
+      <div class="acciones" style="width:100%;justify-content:flex-end">
+        ${puede && !pend ? `<button class="boton claro" data-ajustar="${esc(c.numero)}">Proponer ajuste</button>` : ""}
+        ${esAdmin() ? (bloqueada ? `<button class="boton verde" data-estadocta="Activa" data-cta="${esc(c.numero)}">Activar cuenta</button>`
+                                 : `<button class="boton peligro" data-estadocta="Bloqueada" data-cta="${esc(c.numero)}">Bloquear cuenta</button>`) : ""}
+      </div>
+      ${pend ? `<div class="correccion" style="background:var(--ambarSuave);color:var(--ambar)">Pendiente de aprobación ${esc(pend.consecutivo || "")}: ${pend.tipo === "abono" ? "+" : "−"} ${esc(dinero(pend.monto, "USD"))} · ${esc(pend.motivo)}</div>` : ""}
     </div>`;
   }).join("");
   document.querySelectorAll("#cuentasCliente [data-ajustar]").forEach(b => b.addEventListener("click", () => proponerAjuste(b.dataset.ajustar, s)));
+  document.querySelectorAll("#cuentasCliente [data-estadocta]").forEach(b => b.addEventListener("click", () => cambiarEstadoCuenta(b.dataset.cta, b.dataset.estadocta, s, puede)));
+  // El saldo se actualiza solo cada 20 segundos mientras la ficha está abierta (por ejemplo, después de una recarga)
+  clearInterval(relojCuentas);
+  relojCuentas = setInterval(() => {
+    if (abiertaId === s.id && document.visibilityState === "visible" && $("modal").classList.contains("oculto")) cargarCuentasCliente(s, puede, true);
+    else if (abiertaId !== s.id) clearInterval(relojCuentas);
+  }, 20000);
 }
-function proponerAjuste(cuenta, s) {
+function cambiarEstadoCuenta(cuenta, estado, s, puede) {
+  const bloquear = estado === "Bloqueada";
+  abrirModal(`<h3>${bloquear ? "Bloquear" : "Activar"} la cuenta ${esc(cuenta)}</h3>
+    <div style="color:var(--gris);font-size:13.5px">${bloquear ? "Mientras esté bloqueada, el cliente no podrá transferir, retirar ni recibir dinero." : "El cliente podrá volver a operar con normalidad."} El cliente recibe un aviso y el cambio queda en la auditoría.</div>
+    <label>Motivo (interno)</label><textarea class="campo" id="ctaMotivo" rows="3" maxlength="300" placeholder="${bloquear ? "Ej.: reporte de posible fraude del 29/11" : "Ej.: identidad verificada por llamada"}"></textarea>
+    ${pieModal(bloquear ? "Bloquear" : "Activar", bloquear ? "peligro" : "verde")}`);
+  $("mCancelar").onclick = cerrarModal;
+  $("mOk").onclick = (e) => conBloqueo(e.currentTarget, async () => {
+    const r = await pedir("POST", "/rest/v1/rpc/cambiar_estado_cuenta", { p_cuenta: cuenta, p_estado: estado, p_motivo: $("ctaMotivo").value.trim() });
+    cerrarModal();
+    avisar(r || "Listo");
+    await cargarCuentasCliente(s, puede);
+  });
+}
+
+// Sube un archivo a una carpeta privada de Supabase Storage
+async function subirArchivo(carpeta, ruta, archivo) {
+  await renovarSiHaceFalta();
+  const r = await fetch(`${URL_SUPA}/storage/v1/object/${carpeta}/${ruta}`, {
+    method: "POST",
+    headers: { apikey: CLAVE_PUBLICA, Authorization: "Bearer " + sesion.access_token, "Content-Type": archivo.type || "application/octet-stream", "x-upsert": "false" },
+    body: archivo
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    throw new Error(/bucket not found/i.test(t) ? "Falta instalar el SQL de la versión 0.9.88 en Supabase." : r.status === 413 || /size/i.test(t) ? "El archivo pesa más de 10 MB." : /mime/i.test(t) ? "Solo se aceptan fotos JPG, PNG o PDF." : "No se pudo subir el soporte (" + r.status + ").");
+  }
+}
+
+async function proponerAjuste(cuenta, s) {
+  if (!motivos.length) { avisar("Falta instalar el SQL de la versión 0.9.88 en Supabase.", true); return; }
+  let movimientos = [];
+  try { movimientos = await pedir("POST", "/rest/v1/rpc/movimientos_de_cuenta", { p_cuenta: cuenta }); } catch (_) { }
   abrirModal(`<h3>Proponer ajuste de saldo</h3>
-    <div style="color:var(--gris);font-size:13.5px">Cuenta ${esc(cuenta)} · ${esc((s.cliente || {}).nombre || "")}. Doble aprobación: otra persona de administración debe aprobarlo antes de aplicarse.</div>
+    <div style="color:var(--gris);font-size:13.5px">Cuenta ${esc(cuenta)} · ${esc((s.cliente || {}).nombre || "")}. Otra persona de administración debe aprobarlo antes de aplicarse.</div>
     <label>Tipo</label>
-    <select class="campo" id="aTipo"><option value="abono">Abono (sube el saldo)</option><option value="cargo">Cargo (baja el saldo)</option></select>
+    <select class="campo" id="aTipo"><option value="abono">Abono (sube el saldo)</option><option value="cargo">Débito (baja el saldo)</option></select>
+    <label>Motivo oficial</label><select class="campo" id="aMotivo"></select>
+    <div id="aMovCaja" class="oculto"><label>Movimiento original que se corrige</label><select class="campo" id="aMov"></select></div>
     <label>Monto (USD)</label><input class="campo" id="aMonto" type="number" min="0.01" step="0.01">
-    <label>Motivo (queda en la auditoría)</label><textarea class="campo" id="aMotivo" rows="3" maxlength="300" placeholder="Ej.: corrección de recarga duplicada del 26 de noviembre"></textarea>
-    <label>Soporte (opcional)</label><input class="campo" id="aSoporte" maxlength="120" placeholder="N.º de radicado, comprobante o acta">
+    <label>Detalle (opcional)</label><input class="campo" id="aDetalle" maxlength="160" placeholder="Ej.: el cliente lo reportó por WhatsApp el 29/11">
+    <label>Soporte: foto o PDF (obligatorio)</label><input class="campo" id="aArchivo" type="file" accept="image/jpeg,image/png,application/pdf">
+    <div class="aviso">El sistema asigna un número de soporte único (AJ-año-consecutivo · solicitud) y guarda el archivo en privado.</div>
     ${pieModal("Enviar a aprobación")}`);
+  const llenar = () => {
+    const tipo = $("aTipo").value;
+    $("aMotivo").innerHTML = motivos.filter(m => m.tipo === tipo).map(m => `<option value="${esc(m.codigo)}">${esc(m.codigo)} · ${esc(m.nombre)}</option>`).join("");
+    elegirMotivo();
+  };
+  const elegirMotivo = () => {
+    const m = motivos.find(x => x.codigo === $("aMotivo").value);
+    const pide = m && m.requiere_movimiento;
+    $("aMovCaja").classList.toggle("oculto", !pide);
+    if (pide) {
+      const tipoMov = $("aTipo").value === "abono" ? "egreso" : "ingreso";
+      const lista = movimientos.filter(x => x.tipo === tipoMov);
+      $("aMov").innerHTML = lista.length ? '<option value="">Elige el movimiento…</option>' + lista.map(x => `<option value="${x.id}" data-monto="${x.monto}">${esc(fechaCorta(x.creado_en))} · ${x.tipo === "egreso" ? "Salida" : "Entrada"} · ${esc(dinero(x.monto, "USD"))} · ${esc(x.descripcion || x.contraparte || "")}</option>`).join("")
+        : `<option value="">No hay movimientos de ${tipoMov === "egreso" ? "salida" : "entrada"} en esta cuenta</option>`;
+    }
+  };
+  $("aTipo").addEventListener("change", llenar);
+  $("aMotivo").addEventListener("change", elegirMotivo);
+  $("aMov").addEventListener("change", () => { const o = $("aMov").selectedOptions[0]; if (o && o.dataset.monto) $("aMonto").value = o.dataset.monto; });
+  llenar();
   alConfirmar(async () => {
-    await pedir("POST", "/rest/v1/rpc/proponer_ajuste_saldo", { p_cuenta: cuenta, p_tipo: $("aTipo").value, p_monto: Number($("aMonto").value), p_motivo: $("aMotivo").value.trim(), p_soporte: $("aSoporte").value.trim() || null });
-    avisar("Ajuste enviado a aprobación");
+    const archivo = $("aArchivo").files[0];
+    if (!archivo) throw new Error("Adjunta el soporte (foto o PDF).");
+    if (archivo.size > 10 * 1024 * 1024) throw new Error("El soporte pesa más de 10 MB.");
+    const ext = archivo.type === "application/pdf" ? "pdf" : archivo.type === "image/png" ? "png" : "jpg";
+    const ruta = `${sesion.uid}/${crypto.randomUUID ? crypto.randomUUID() : Date.now()}.${ext}`;
+    await subirArchivo("soportes-ajustes", ruta, archivo);
+    const consecutivo = await pedir("POST", "/rest/v1/rpc/proponer_ajuste_saldo", {
+      p_cuenta: cuenta, p_tipo: $("aTipo").value, p_monto: Number($("aMonto").value), p_motivo_codigo: $("aMotivo").value,
+      p_detalle: $("aDetalle").value.trim() || null, p_movimiento_id: $("aMov").value ? Number($("aMov").value) : null,
+      p_soporte_ruta: ruta, p_soporte_nombre: archivo.name.slice(0, 120), p_solicitud: s.id_solicitud
+    });
+    avisar("Enviado a aprobación · " + consecutivo);
+  });
+}
+
+async function verSoporte(a, boton) {
+  const ventana = window.open("", "_blank");
+  await conBloqueo(boton, async () => {
+    try {
+      const r = await pedir("POST", "/storage/v1/object/sign/soportes-ajustes/" + a.soporte_ruta.split("/").map(encodeURIComponent).join("/"), { expiresIn: 300 });
+      const url = URL_SUPA + "/storage/v1" + (r.signedURL || r.signedUrl);
+      if (ventana) ventana.location.href = url; else window.location.href = url;
+    } catch (e) { if (ventana) ventana.close(); throw e; }
   });
 }
 
 // ---------- Vista de ajustes de saldo ----------
 function pintarAjustes() {
   if (!ajustesInstalados) {
-    $("vistaAjustes").innerHTML = '<div class="tarjeta"><div class="vacio">Falta instalar saldos_y_creditos.sql en Supabase.</div></div>';
+    $("vistaAjustes").innerHTML = '<div class="tarjeta"><div class="vacio">Falta instalar el SQL de la versión 0.9.87 en Supabase.</div></div>';
     return;
   }
   const pendientes = ajustes.filter(a => a.estado === "Pendiente");
@@ -1071,16 +1228,20 @@ function pintarAjustes() {
   const fila = (a, conAcciones) => `<div class="doc">
       <div class="ico" style="${a.tipo === "abono" ? "background:var(--verdeSuave);color:var(--verde)" : "background:var(--rojoSuave);color:var(--rojo)"}">${a.tipo === "abono" ? "+" : "−"}</div>
       <div class="info"><b>${esc(dinero(a.monto, "USD"))} · ${esc(a.cuenta_numero)} · ${esc(a.cliente ? a.cliente.nombre : "")}</b>
-        <span>${esc(a.motivo)}${a.soporte ? " · Soporte: " + esc(a.soporte) : ""}</span>
+        ${a.consecutivo ? `<span style="display:block;font-weight:700;color:var(--marino)">Soporte ${esc(a.consecutivo)}</span>` : ""}
+        <span style="display:block">${a.motivo_codigo ? esc(a.motivo_codigo) + " · " : ""}${esc(a.motivo)}${a.movimiento_id ? " · corrige el movimiento #" + esc(a.movimiento_id) : ""}</span>
         <span style="display:block">Propuso ${esc(a.proponente ? a.proponente.nombre : "")} · ${esc(fecha(a.propuesto_en))}${a.decidido_en ? " · " + esc(a.estado) + " por " + esc(a.decisor ? a.decisor.nombre : "") + " · " + esc(fecha(a.decidido_en)) : ""}</span>
         ${a.nota_decision ? `<span style="display:block">Nota: ${esc(a.nota_decision)}</span>` : ""}
         ${a.estado === "Aprobado" && a.saldo_antes != null ? `<span style="display:block">Saldo: ${esc(dinero(a.saldo_antes, "USD"))} → ${esc(dinero(a.saldo_despues, "USD"))}</span>` : ""}</div>
       <span class="chip ${a.estado === "Aprobado" ? "completa" : a.estado === "Rechazado" ? "alerta" : "pendiente"}">${esc(a.estado)}</span>
-      ${conAcciones ? `<div class="acciones">${a.propuesto_por === yo.id ? '<span class="sec">Debe aprobarlo otra persona</span>'
-        : `<button class="boton verde" data-aprobaraj="${a.id}">Aprobar</button><button class="boton peligro" data-rechazaraj="${a.id}">Rechazar</button>`}</div>` : ""}
+      <div class="acciones">
+        ${a.soporte_ruta ? `<button class="boton claro" data-versoporte="${a.id}">Ver soporte</button>` : ""}
+        ${conAcciones ? (a.propuesto_por === yo.id ? '<span class="sec">Debe aprobarlo otra persona</span>'
+          : `<button class="boton verde" data-aprobaraj="${a.id}">Aprobar</button><button class="boton peligro" data-rechazaraj="${a.id}">Rechazar</button>`) : ""}
+      </div>
     </div>`;
   $("vistaAjustes").innerHTML = `
-    <div class="aviso" style="margin:0 0 14px">Doble aprobación: el asesor propone el ajuste desde la ficha de la solicitud (Cuenta del cliente) y otra persona de administración lo aprueba. Cada paso queda en la auditoría.</div>
+    <div class="aviso" style="margin:0 0 14px">Doble aprobación: el asesor propone desde la ficha de la solicitud (Cuenta del cliente) con motivo oficial y soporte; otra persona de administración lo aprueba. El cliente ve "Abono a tu cuenta" o "Débito en tu cuenta" con el motivo.</div>
     <div class="tarjeta" style="margin-bottom:16px">
       <div class="cab"><h3>Pendientes de aprobación</h3><span>${pendientes.length}</span></div>
       <div class="cuerpo">${pendientes.length ? pendientes.map(a => fila(a, esAdmin())).join("") : '<div class="vacio">No hay ajustes pendientes.</div>'}</div>
@@ -1089,20 +1250,22 @@ function pintarAjustes() {
       <div class="cab"><h3>Historial</h3><span>${historial.length}</span></div>
       <div class="cuerpo">${historial.length ? historial.map(a => fila(a, false)).join("") : '<div class="vacio">Aún no hay ajustes decididos.</div>'}</div>
     </div>`;
+  const porId = (id) => ajustes.find(x => String(x.id) === String(id));
+  document.querySelectorAll("#vistaAjustes [data-versoporte]").forEach(b => b.addEventListener("click", () => verSoporte(porId(b.dataset.versoporte), b)));
   document.querySelectorAll("#vistaAjustes [data-aprobaraj]").forEach(b => b.addEventListener("click", () => {
-    const a = ajustes.find(x => String(x.id) === b.dataset.aprobaraj);
-    abrirModal(`<h3>Aprobar ajuste</h3>
-      <div style="color:var(--gris);font-size:13.5px">${a.tipo === "abono" ? "Abono" : "Cargo"} de <b>${esc(dinero(a.monto, "USD"))}</b> a la cuenta ${esc(a.cuenta_numero)}. Se aplica de inmediato y el cliente recibe un aviso.</div>
+    const a = porId(b.dataset.aprobaraj);
+    abrirModal(`<h3>Aprobar ${esc(a.consecutivo || "ajuste")}</h3>
+      <div style="color:var(--gris);font-size:13.5px">${a.tipo === "abono" ? "Abono" : "Débito"} de <b>${esc(dinero(a.monto, "USD"))}</b> a la cuenta ${esc(a.cuenta_numero)}. Revisa el soporte antes de aprobar. Se aplica de inmediato y el cliente recibe un aviso.</div>
       <label>Nota (opcional)</label><input class="campo" id="ajNota" maxlength="300">
       ${pieModal("Aprobar y aplicar", "verde")}`);
     alConfirmar(async () => {
       const r = await pedir("POST", "/rest/v1/rpc/decidir_ajuste_saldo", { p_id: a.id, p_aprobar: true, p_nota: $("ajNota").value.trim() || null });
-      avisar(r || "Ajuste aplicado");
+      avisar(r || "Aplicado");
     });
   }));
   document.querySelectorAll("#vistaAjustes [data-rechazaraj]").forEach(b => b.addEventListener("click", () => {
-    const a = ajustes.find(x => String(x.id) === b.dataset.rechazaraj);
-    abrirModal(`<h3>Rechazar ajuste</h3>
+    const a = porId(b.dataset.rechazaraj);
+    abrirModal(`<h3>Rechazar ${esc(a.consecutivo || "ajuste")}</h3>
       <label>Motivo del rechazo</label><textarea class="campo" id="ajNota" rows="3" maxlength="300"></textarea>
       ${pieModal("Rechazar", "peligro")}`);
     alConfirmar(async () => {
@@ -1110,6 +1273,71 @@ function pintarAjustes() {
       avisar("Ajuste rechazado");
     });
   }));
+}
+
+// ---------- Condiciones de crédito (solo administración) ----------
+let productos = [], condiciones = [];
+async function pintarCondiciones() {
+  $("vistaCondiciones").innerHTML = '<div class="tarjeta"><div class="vacio">Cargando…</div></div>';
+  try {
+    [productos, condiciones] = await Promise.all([
+      pedir("GET", "/rest/v1/productos?select=id,nombre,tipo,activo&order=orden.asc"),
+      pedir("GET", "/rest/v1/config_financiera?select=*&order=id.desc&limit=200")
+    ]);
+  } catch (e) {
+    $("vistaCondiciones").innerHTML = `<div class="tarjeta"><div class="vacio">${esc(e.message)}</div></div>`;
+    return;
+  }
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const vigente = (p) => condiciones.filter(c => c.producto_id === p.id && c.estado === "validado" && (!c.vigente_desde || c.vigente_desde <= hoy) && (!c.vigente_hasta || c.vigente_hasta >= hoy))
+    .sort((a, b) => String(b.vigente_desde).localeCompare(String(a.vigente_desde)))[0];
+  $("vistaCondiciones").innerHTML = `
+    <div class="aviso" style="margin:0 0 14px">Cada producto necesita condiciones validadas para aprobar créditos y para el simulador de la app: tasa, plazos y la tasa de usura vigente con su fecha y fuente (certificación de la Superintendencia Financiera). La usura registrada no puede tener más de 40 días al validar.</div>
+    <div class="tarjeta"><div class="cuerpo">
+      ${productos.filter(p => p.tipo === "credito" || p.tipo === "pyme").map(p => {
+        const v = vigente(p);
+        const borradores = condiciones.filter(c => c.producto_id === p.id && c.estado === "borrador");
+        return `<div class="doc">
+          <div class="info"><b>${esc(p.nombre)}</b>
+            <span style="display:block">${v ? `Vigente: ${esc(v.tasa_ea)} % E.A. · ${esc(v.plazo_min_meses)}–${esc(v.plazo_max_meses)} meses · usura ${esc(v.tasa_usura_ea)} % (${esc(v.usura_fecha)}) · desde ${esc(v.vigente_desde)}` : "Sin condiciones validadas"}</span>
+            ${borradores.map(b => `<span style="display:block;color:var(--ambar)">Borrador: ${esc(b.tasa_ea)} % E.A. · ${esc(b.plazo_min_meses)}–${esc(b.plazo_max_meses)} meses <button class="boton verde" style="padding:4px 10px;margin-left:6px" data-validar="${b.id}">Validar</button></span>`).join("")}
+          </div>
+          <span class="chip ${v ? "completa" : "alerta"}">${v ? "Validada" : "Pendiente"}</span>
+          <div class="acciones"><button class="boton claro" data-nuevacond="${p.id}">Nueva condición</button></div>
+        </div>`;
+      }).join("")}
+    </div></div>`;
+  document.querySelectorAll("#vistaCondiciones [data-nuevacond]").forEach(b => b.addEventListener("click", () => nuevaCondicion(productos.find(p => String(p.id) === b.dataset.nuevacond))));
+  document.querySelectorAll("#vistaCondiciones [data-validar]").forEach(b => b.addEventListener("click", () => conBloqueo(b, async () => {
+    await pedir("POST", "/rest/v1/rpc/validar_config", { p_id: Number(b.dataset.validar) });
+    avisar("Condición validada");
+    await pintarCondiciones();
+  })));
+}
+function nuevaCondicion(p) {
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  abrirModal(`<h3>Condición · ${esc(p.nombre)}</h3>
+    <label>Tasa efectiva anual (% E.A.)</label><input class="campo" id="kTasa" type="number" step="0.01" min="0.01">
+    <label>Plazo mínimo (meses)</label><input class="campo" id="kMin" type="number" step="1" min="1">
+    <label>Plazo máximo (meses)</label><input class="campo" id="kMax" type="number" step="1" min="1">
+    <label>Seguro mensual (USD, opcional)</label><input class="campo" id="kSeguro" type="number" step="0.01" min="0" value="0">
+    <label>Comisión mensual (USD, opcional)</label><input class="campo" id="kComision" type="number" step="0.01" min="0" value="0">
+    <label>Tasa de usura vigente (% E.A.)</label><input class="campo" id="kUsura" type="number" step="0.01" min="0.01">
+    <label>Fecha de la certificación de usura</label><input class="campo" id="kUsuraFecha" type="date" value="${hoy}">
+    <label>Fuente de la usura</label><input class="campo" id="kFuente" maxlength="200" value="Superintendencia Financiera de Colombia - certificación vigente">
+    <label>Vigente desde</label><input class="campo" id="kDesde" type="date" value="${hoy}">
+    <div class="aviso">Se guarda como borrador. Luego toca Validar para que se use en aprobaciones y en el simulador.</div>
+    ${pieModal("Guardar borrador")}`);
+  alConfirmar(async () => {
+    const num = (id) => $(id).value === "" ? null : Number($(id).value);
+    await pedir("POST", "/rest/v1/config_financiera", {
+      producto_id: p.id, tasa_ea: num("kTasa"), plazo_min_meses: num("kMin"), plazo_max_meses: num("kMax"),
+      seguro_mensual: num("kSeguro") || 0, comision_mensual: num("kComision") || 0, tasa_usura_ea: num("kUsura"),
+      usura_fecha: $("kUsuraFecha").value || null, usura_fuente: $("kFuente").value.trim() || null, vigente_desde: $("kDesde").value || null
+    }, { Prefer: "return=minimal" });
+    avisar("Borrador guardado. Ahora tócalo en Validar.");
+    if (vista === "condiciones") await pintarCondiciones();
+  });
 }
 function dato(t, v) { return `<div class="dato"><span>${esc(t)}</span><b>${esc(v || "—")}</b></div>`; }
 function telefonoWhatsApp(t) {
