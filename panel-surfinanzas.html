@@ -312,6 +312,29 @@
 .doc .iaDatos b{font-size:12.5px;color:#0A1F4F;overflow-wrap:anywhere}
 .doc .iaObs{font-size:12px;color:var(--ambar)}
 .doc .iaBotones{display:flex;gap:8px;flex-wrap:wrap}
+
+.modal.ancho{max-width:860px}
+.plan-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;background:var(--degradado);color:#fff;margin:-22px -22px 14px;padding:20px 22px;border-radius:18px 18px 0 0}
+.plan-cab h3{color:#fff;margin:2px 0 4px}.plan-cab small{opacity:.85;font-size:12px;font-weight:600}
+.plan-sub{font-size:12.5px;opacity:.9}
+.plan-mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.plan-mini div{background:#F5F8FC;border:1px solid var(--linea);border-radius:12px;padding:9px 11px;min-width:0}
+.plan-mini span{display:block;font-size:11.5px;color:var(--gris);font-weight:600}
+.plan-mini b{display:block;font-size:14.5px;color:var(--marino);margin-top:2px;overflow-wrap:anywhere}
+.progreso{height:8px;background:var(--grisSuave);border-radius:999px;overflow:hidden}
+.progreso i{display:block;height:100%;background:linear-gradient(90deg,#0A1F4F,#1F6FEB,#2BC8F5);border-radius:999px}
+.plan-tabla td,.plan-tabla th{padding:9px 10px;font-size:12.5px}
+.bloque-sec{border-top:1px solid var(--linea);margin-top:14px;padding-top:12px}
+.bloque-sec h4{margin:0 0 8px;font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--azul)}
+.bloque-sec h4 small{color:var(--gris);font-weight:600;text-transform:none;letter-spacing:0;margin-left:6px}
+.alerta-mov{display:flex;flex-direction:column;background:var(--rojoSuave);border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:12.5px;color:var(--rojo)}
+.alerta-mov b{color:#7A1C1A}
+.contra{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--linea);font-size:13px}
+.contra:last-child{border-bottom:0}
+.contra span{display:block;font-size:12px;color:var(--gris)}
+.contra .der{text-align:right}.contra .der span{font-weight:700}
+@media (max-width:600px){.tabla.tarjetas thead{display:none}.tabla.tarjetas,.tabla.tarjetas tbody{display:block}.tabla.tarjetas tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:13px 14px;border-bottom:1px solid var(--linea)}.tabla.tarjetas tr:last-child{border-bottom:0}.tabla.tarjetas td{padding:0;border:0;min-width:0!important}.tabla.tarjetas td:nth-child(even){text-align:right}.tabla.tarjetas td:nth-child(even) .persona{justify-content:flex-end}.tabla.tarjetas .progreso{margin-left:auto;max-width:140px}}
+@media (max-width:900px){nav.movil-inf.muchos{overflow-x:auto;justify-content:flex-start;scrollbar-width:none}nav.movil-inf.muchos button{flex:none;min-width:70px}}
 </style>
 </head>
 <body>
@@ -381,6 +404,8 @@
       <div id="vistaEquipo" class="oculto"></div>
       <div id="vistaAjustes" class="oculto"></div>
       <div id="vistaCondiciones" class="oculto"></div>
+      <div id="vistaCartera" class="oculto"></div>
+      <div id="vistaClientes" class="oculto"></div>
       <div class="legal">Sur Finanzas · Información confidencial. No la compartas fuera de la empresa. Registrar o revisar una solicitud no implica su aprobación.</div>
     </main>
   </div>
@@ -415,6 +440,8 @@ const ICONOS = {
   equipo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.6.1 4.6 1.5 5.4 4.3"/></svg>',
   condiciones: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>',
   ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>',
+  cartera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M2.5 10.5h19M7 15h3"/><path d="M6 6V4.5h12V6"/></svg>',
+  clientes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c.9-3.7 3.9-5.6 7.5-5.6s6.6 1.9 7.5 5.6"/><path d="M18.5 4.5v4M16.5 6.5h4"/></svg>',
   buscar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
 };
 
@@ -508,7 +535,9 @@ async function pedir(metodo, ruta, cuerpo, extra) {
   try { datos = texto ? JSON.parse(texto) : null; } catch (_) { datos = texto; }
   if (!r.ok) {
     if (r.status === 401) { cerrarLocal(); throw new Error("Tu sesión venció. Ingresa de nuevo."); }
-    throw new Error((datos && (datos.message || datos.msg || datos.error_description || datos.error)) || ("Error " + r.status));
+    let msg = (datos && (datos.message || datos.msg || datos.error_description || datos.error)) || ("Error " + r.status);
+    if (/ajuste_no_propia_cuenta/.test(msg)) msg = "No puedes proponer ni aprobar abonos o débitos sobre tu propia cuenta.";
+    throw new Error(msg);
   }
   return datos;
 }
@@ -586,6 +615,8 @@ function opcionesMenu() {
     { id: "resumen", texto: "Resumen" },
     { id: "solicitudes", texto: esAdmin() ? "Solicitudes" : "Mis solicitudes", cuenta: () => solicitudes.filter(activa).length }
   ];
+  o.push({ id: "cartera", texto: "Cartera" });
+  o.push({ id: "clientes", texto: "Clientes y cuentas" });
   o.push({ id: "ajustes", texto: "Ajustes de saldo", cuenta: () => ajustes.filter(a => a.estado === "Pendiente").length });
   if (esAdmin()) o.push({ id: "condiciones", texto: "Condiciones" });
   if (esAdmin()) o.push({ id: "equipo", texto: "Equipo" });
@@ -594,16 +625,17 @@ function opcionesMenu() {
 function pintarMenu() {
   const o = opcionesMenu();
   $("menu").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto)}${x.cuenta ? `<span class="cuenta num">${x.cuenta()}</span>` : ""}</button>`).join("");
-  $("menuMovil").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto.replace("Mis ", "").replace(" de saldo", ""))}</button>`).join("");
+  $("menuMovil").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto.replace("Mis ", "").replace(" de saldo", "").replace(" y cuentas", ""))}</button>`).join("");
   $("menuMovil").classList.toggle("cinco", o.length > 4);
+  $("menuMovil").classList.toggle("muchos", o.length > 5);
   document.querySelectorAll("[data-vista]").forEach(b => b.addEventListener("click", () => irA(b.dataset.vista)));
 }
 function irA(v, filtroNuevo) {
   vista = v;
   if (filtroNuevo) filtro = filtroNuevo;
   if (v === "condiciones") $("vistaCondiciones").innerHTML = "";
-  ["Resumen", "Solicitudes", "Equipo", "Ajustes", "Condiciones"].forEach(n => $("vista" + n).classList.toggle("oculto", n.toLowerCase() !== v));
-  const titulos = { resumen: "Resumen", solicitudes: esAdmin() ? "Solicitudes" : "Mis solicitudes", equipo: "Equipo", ajustes: "Ajustes de saldo", condiciones: "Condiciones de crédito" };
+  ["Resumen", "Solicitudes", "Equipo", "Ajustes", "Condiciones", "Cartera", "Clientes"].forEach(n => $("vista" + n).classList.toggle("oculto", n.toLowerCase() !== v));
+  const titulos = { resumen: "Resumen", solicitudes: esAdmin() ? "Solicitudes" : "Mis solicitudes", equipo: "Equipo", ajustes: "Ajustes de saldo", condiciones: "Condiciones de crédito", cartera: "Cartera de créditos", clientes: "Clientes y cuentas" };
   $("tituloVista").textContent = titulos[v];
   pintarMenu();
   pintarVista();
@@ -680,6 +712,8 @@ function pintarVista() {
   else if (vista === "equipo") pintarEquipo();
   else if (vista === "ajustes") pintarAjustes();
   else if (vista === "condiciones") { if (!$("vistaCondiciones").innerHTML) pintarCondiciones(); }
+  else if (vista === "cartera") pintarCartera();
+  else if (vista === "clientes") pintarClientes();
 }
 
 // ---------- Resumen ----------
@@ -1010,7 +1044,7 @@ function abrirDetalle(id) {
   }));
   if ($("btnMensaje")) $("btnMensaje").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => enviarMensaje(s)));
   if ($("btnNota")) $("btnNota").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => guardarNota(s)));
-  cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede); cargarCuentasCliente(s, puede); cargarPreevaluacion(s);
+  cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede); cargarCuentasCliente(s, puede); cargarPreevaluacion(s); cargarPlanResumen(s);
   document.querySelectorAll("#bloqueCredito [data-credito]").forEach(b => b.addEventListener("click", () => accionCredito(b.dataset.credito, s, b)));
 }
 
@@ -1026,7 +1060,7 @@ function bloqueCredito(s) {
         ${dato("Monto aprobado", dinero(s.monto_aprobado, "USD"))}${dato("Plazo", s.plazo_meses + " meses")}
         ${dato("Tasa", s.tasa_ea + " % E.A.")}${dato("Aprobado", fecha(s.decidido_en))}
       </div>
-      ${s.desembolsado_en ? `<div class="aviso" style="background:var(--verdeSuave);color:var(--verde)">Desembolsado el ${esc(fecha(s.desembolsado_en))}.</div>`
+      ${s.desembolsado_en ? `<div class="aviso" style="background:var(--verdeSuave);color:var(--verde)">Desembolsado el ${esc(fecha(s.desembolsado_en))}.</div><div id="planResumen" style="margin-top:12px"><div class="sec">Cargando plan de pagos…</div></div>`
         : esAdmin() ? `<div class="acciones" style="margin-top:12px"><button class="boton primario" data-credito="desembolsar">Desembolsar ${esc(dinero(s.monto_aprobado, "USD"))}</button></div>`
         : '<div class="aviso">Pendiente de desembolso por administración.</div>'}`;
   } else if (s.decision === "Negada") {
@@ -1081,7 +1115,9 @@ async function condicionVigente(productoId, pais) {
 function preevaluar(s, cond) {
   if (!cond) return { estado: "sin", texto: `No hay condiciones validadas para ${paisCliente(s)}.` };
   const ingresos = s.moneda === "USD" && s.ingresos_mensuales ? Number(s.ingresos_mensuales) : null;
-  const monto = s.moneda === "USD" && s.monto ? Number(s.monto) : null;
+  const pedido = s.moneda === "USD" && s.monto ? Number(s.monto) : null;
+  const maxProd = cond.monto_max ? Number(cond.monto_max) : 1000000;
+  const monto = pedido ? Math.min(pedido, maxProd) : null;
   if (!ingresos || !monto) return { estado: "sin", texto: "No se puede preevaluar: el monto o los ingresos no están en USD o faltan." };
   const extras = Number(cond.seguro_mensual || 0) + Number(cond.comision_mensual || 0);
   const tasa = Number(cond.tasa_ea);
@@ -1089,8 +1125,8 @@ function preevaluar(s, cond) {
   const plazos = PLAZOS_APP.filter(n => n >= cond.plazo_min_meses && n <= cond.plazo_max_meses);
   for (const n of plazos) {
     const cuota = cuotaMensual(monto, tasa, n, extras);
-    if (cuota <= tope) return { estado: "viable", monto, plazo: n, tasa, cuota, pct: cuota / ingresos * 100,
-      texto: `Viable: ${dinero(monto, "USD")} a ${n} meses, cuota de ${dinero(cuota.toFixed(2), "USD")} (${(cuota / ingresos * 100).toFixed(1)} % de los ingresos).` };
+    if (cuota <= tope) return { estado: monto < pedido ? "ajustar" : "viable", monto, plazo: n, tasa, cuota, pct: cuota / ingresos * 100,
+      texto: (monto < pedido ? `Ajustar al máximo del producto (${dinero(maxProd, "USD")}): ` : "Viable: ") + `${dinero(monto, "USD")} a ${n} meses, cuota de ${dinero(cuota.toFixed(2), "USD")} (${(cuota / ingresos * 100).toFixed(1)} % de los ingresos).` };
   }
   const n = plazos[plazos.length - 1] || cond.plazo_max_meses;
   const i = Math.pow(1 + tasa / 100, 1 / 12) - 1;
@@ -1194,8 +1230,9 @@ async function cargarCuentasCliente(s, puede, silencioso) {
       <div class="info"><b>${esc(c.numero)}</b><span class="chip ${bloqueada ? "alerta" : "completa"}" style="margin-top:4px">${bloqueada ? "Bloqueada" : c.activa ? "Activa" : "Inactiva"}</span></div>
       <div style="text-align:right"><b class="num" style="font-size:16px">${esc(dinero(c.saldo, "USD"))}</b><span class="sec" style="display:block">Saldo en vivo</span></div>
       <div class="acciones" style="width:100%;justify-content:flex-end">
-        ${puede && !pend ? `<button class="boton claro" data-ajustar="${esc(c.numero)}">Proponer ajuste</button>` : ""}
-        ${esAdmin() ? (bloqueada ? `<button class="boton verde" data-estadocta="Activa" data-cta="${esc(c.numero)}">Activar cuenta</button>`
+        ${s.cliente_id === yo.id ? '<span class="sec">Es tu propia cuenta: no puedes moverla desde el panel.</span>' : ""}
+        ${puede && !pend && s.cliente_id !== yo.id ? `<button class="boton claro" data-ajustar="${esc(c.numero)}">Proponer ajuste</button>` : ""}
+        ${esAdmin() && s.cliente_id !== yo.id ? (bloqueada ? `<button class="boton verde" data-estadocta="Activa" data-cta="${esc(c.numero)}">Activar cuenta</button>`
                                  : `<button class="boton peligro" data-estadocta="Bloqueada" data-cta="${esc(c.numero)}">Bloquear cuenta</button>`) : ""}
       </div>
       ${pend ? `<div class="correccion" style="background:var(--ambarSuave);color:var(--ambar)">Pendiente de aprobación ${esc(pend.consecutivo || "")}: ${pend.tipo === "abono" ? "+" : "−"} ${esc(dinero(pend.monto, "USD"))} · ${esc(pend.motivo)}</div>` : ""}
@@ -1404,6 +1441,358 @@ function pintarAjustes() {
   }));
 }
 
+// ===================== Versión 0.9.92: Cartera y plan de pagos =====================
+let cartera = [], carteraInstalada = true, filtroCartera = "vigentes", buscarCartera = "";
+const ESTADOS_CREDITO = { "Al día": "completa", "Pago pendiente": "pendiente", "En mora": "alerta", "Pagado": "finalizada" };
+function usd(v) { return dinero(Number(v || 0).toFixed(2), "USD"); }
+function fechaCortaIso(d) {
+  if (!d) return "—";
+  const f = new Date(String(d).length <= 10 ? d + "T12:00:00" : d);
+  return f.toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Bogota" });
+}
+function tramoMora(dias) { return dias <= 0 ? "Al día" : dias <= 30 ? "1–30 días" : dias <= 60 ? "31–60 días" : dias <= 90 ? "61–90 días" : "Más de 90 días"; }
+
+async function pintarCartera() {
+  const caja = $("vistaCartera");
+  if (!cartera.length && carteraInstalada) caja.innerHTML = '<div class="tarjeta"><div class="vacio">Cargando cartera…</div></div>';
+  try { cartera = await pedir("POST", "/rest/v1/rpc/cartera_creditos", {}) || []; carteraInstalada = true; }
+  catch (e) {
+    carteraInstalada = false;
+    caja.innerHTML = `<div class="tarjeta"><div class="vacio">${/cartera_creditos|function|schema cache/i.test(e.message) ? "Falta instalar el SQL de la versión 0.9.92 en Supabase." : esc(e.message)}</div></div>`;
+    return;
+  }
+  if (vista !== "cartera") return;
+  const vig = cartera.filter(c => c.estado !== "Pagado");
+  const suma = (l, k) => l.reduce((t, c) => t + Number(c[k] || 0), 0);
+  const capital = suma(vig, "saldo_capital");
+  const enMora = vig.filter(c => c.estado === "En mora");
+  const capitalMora = suma(enMora, "saldo_capital");
+  const tramos = ["Al día", "1–30 días", "31–60 días", "61–90 días", "Más de 90 días"];
+  const colores = ["#13804B", "#E0A100", "#E07A1F", "#C8312E", "#7A1C1A"];
+  const porTramo = tramos.map(t => ({ t, l: vig.filter(c => tramoMora(c.estado === "En mora" ? Number(c.dias_mora) : 0) === t) }));
+  const kpis = [
+    { etq: "Cartera vigente", valor: "$ " + compacto(capital), pie: vig.length + " créditos · capital por cobrar", destacada: true },
+    { etq: "Al día", valor: vig.length ? Math.round((vig.length - enMora.length) / vig.length * 100) + " %" : "—", pie: (vig.length - enMora.length) + " créditos", color: "#13804B" },
+    { etq: "En mora", valor: enMora.length, pie: "$ " + compacto(capitalMora) + " de capital", color: "#C8312E" },
+    { etq: "Índice de mora", valor: capital ? (capitalMora / capital * 100).toFixed(1) + " %" : "0 %", pie: "Capital en mora / cartera", color: "#E07A1F" },
+    { etq: "Recaudo del mes", valor: "$ " + compacto(suma(cartera, "recaudado_mes")), pie: "Pagos recibidos", color: "#1F6FEB" },
+    { etq: "Vencen en 7 días", valor: suma(vig, "vencen_7_dias"), pie: "Cuotas por cobrar", color: "#2BC8F5" }
+  ];
+  const q = buscarCartera.trim().toLowerCase();
+  const lista = cartera.filter(c => {
+    if (filtroCartera === "vigentes" && c.estado === "Pagado") return false;
+    if (filtroCartera === "mora" && c.estado !== "En mora") return false;
+    if (filtroCartera === "pendiente" && c.estado !== "Pago pendiente") return false;
+    if (filtroCartera === "pagados" && c.estado !== "Pagado") return false;
+    return !q || [c.solicitud, c.cliente, c.producto, c.cuenta].some(v => String(v || "").toLowerCase().includes(q));
+  }).sort((a, b) => Number(b.dias_mora || 0) - Number(a.dias_mora || 0) || Number(b.saldo_capital) - Number(a.saldo_capital));
+  const filtros = [["vigentes", "Vigentes", vig.length], ["mora", "En mora", enMora.length], ["pendiente", "Pago pendiente", cartera.filter(c => c.estado === "Pago pendiente").length],
+    ["pagados", "Pagados", cartera.filter(c => c.estado === "Pagado").length], ["todos", "Todos", cartera.length]];
+  caja.innerHTML = `
+    <div class="kpis">${kpis.map(k => `<div class="tarjeta kpi ${k.destacada ? "destacada" : ""}" style="cursor:default">
+      <div class="etq">${k.color ? `<i style="background:${k.color}"></i>` : ""}${esc(k.etq)}</div>
+      <div class="valor num">${esc(k.valor)}</div><div class="pie">${esc(k.pie)}</div></div>`).join("")}</div>
+    <div class="tarjeta" style="margin-bottom:16px">
+      <div class="cab"><h3>Calidad de la cartera</h3><span>Capital por días de mora</span></div>
+      <div class="cuerpo">
+        <div class="embudo">${porTramo.map((p, i) => { const v = suma(p.l, "saldo_capital"); return v ? `<div style="width:${(v / (capital || 1) * 100).toFixed(2)}%;background:${colores[i]}" title="${esc(p.t)}"></div>` : ""; }).join("")}</div>
+        <div class="leyenda">${porTramo.map((p, i) => `<div><i style="background:${colores[i]}"></i>${esc(p.t)} · ${p.l.length}<b class="num">$ ${compacto(suma(p.l, "saldo_capital"))}</b></div>`).join("")}</div>
+      </div>
+    </div>
+    <div class="filtros">${filtros.map(f => `<button data-fcart="${f[0]}" class="${filtroCartera === f[0] ? "activa" : ""}">${esc(f[1])}<b class="num">${f[2]}</b></button>`).join("")}</div>
+    <div class="herramientas"><div class="buscar">${ICONOS.buscar}<input class="campo" id="buscarCartera" placeholder="Buscar por SOL, cliente, producto o cuenta" value="${esc(buscarCartera)}"></div></div>
+    <div class="tarjeta"><div class="cuerpo" style="padding:0;overflow-x:auto">${lista.length ? `<table class="tabla tarjetas"><thead><tr>
+      <th>Crédito</th><th>Cliente</th><th class="der">Saldo capital</th><th>Avance</th><th>Próxima cuota</th><th>Estado</th></tr></thead><tbody>
+      ${lista.map(c => { const pct = c.plazo ? Math.round(c.pagadas / c.plazo * 100) : 0; const p = c.proxima || {}; return `<tr data-plan="${c.solicitud_id}">
+        <td><div class="sol">${esc(c.solicitud)}</div><div class="sec">${esc(c.producto || "Crédito")} · ${esc(usd(c.monto))}</div></td>
+        <td><b>${esc(c.cliente)}</b><div class="sec">${esc(c.cuenta)}</div></td>
+        <td class="der num"><b>${esc(usd(c.saldo_capital))}</b></td>
+        <td style="min-width:120px"><div class="sec">${c.pagadas} de ${c.plazo} cuotas</div><div class="progreso"><i style="width:${pct}%"></i></div></td>
+        <td>${p.vence ? `<b>${esc(usd(Number(p.total) + Number(p.mora || 0)))}</b><div class="sec">${esc(fechaCortaIso(p.vence))}</div>` : '<span class="sec">—</span>'}</td>
+        <td><span class="chip ${ESTADOS_CREDITO[c.estado] || "sin"}">${esc(c.estado)}${c.estado === "En mora" ? " · " + c.dias_mora + " d" : ""}</span></td>
+      </tr>`; }).join("")}</tbody></table>` : '<div class="vacio">No hay créditos en esta vista. Los créditos aparecen aquí cuando se desembolsan.</div>'}</div></div>`;
+  caja.querySelectorAll("[data-fcart]").forEach(b => b.addEventListener("click", () => { filtroCartera = b.dataset.fcart; pintarCartera(); }));
+  $("buscarCartera").addEventListener("input", (e) => { buscarCartera = e.target.value; clearTimeout(pintarCartera.t); pintarCartera.t = setTimeout(() => { pintarCartera().then(() => { const i = $("buscarCartera"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 350); });
+  caja.querySelectorAll("[data-plan]").forEach(r => r.addEventListener("click", () => abrirPlan(Number(r.dataset.plan))));
+}
+
+// Resumen del plan dentro de la ficha de la solicitud
+async function cargarPlanResumen(s) {
+  const caja = $("planResumen");
+  if (!caja) return;
+  let p;
+  try { p = await pedir("POST", "/rest/v1/rpc/plan_pagos_de", { p_solicitud: s.id }); }
+  catch (e) { if ($("planResumen")) $("planResumen").innerHTML = `<div class="sec">${/plan_pagos_de|function|schema cache/i.test(e.message) ? "Instala el SQL de la versión 0.9.92 para ver el plan de pagos." : esc(e.message)}</div>`; return; }
+  if (abiertaId !== s.id || !$("planResumen")) return;
+  if (!p) { caja.innerHTML = '<div class="sec">Este crédito no tiene plan de pagos.</div>'; return; }
+  const pr = p.proxima || {};
+  caja.innerHTML = `<div class="plan-mini">
+      <div><span>Saldo de capital</span><b class="num">${esc(usd(p.saldo_capital))}</b></div>
+      <div><span>Cuotas pagadas</span><b class="num">${p.pagadas} de ${p.plazo}</b></div>
+      <div><span>Próxima cuota</span><b class="num">${pr.vence ? esc(usd(Number(pr.total) + Number(pr.mora || 0))) + " · " + esc(fechaCortaIso(pr.vence)) : "—"}</b></div>
+      <div><span>Estado</span><b><span class="chip ${ESTADOS_CREDITO[p.estado] || "sin"}">${esc(p.estado)}</span></b></div>
+    </div>
+    <div class="progreso" style="margin:10px 0 12px"><i style="width:${p.plazo ? Math.round(p.pagadas / p.plazo * 100) : 0}%"></i></div>
+    <div class="acciones"><button class="boton primario" id="verPlan">Ver plan de pagos</button></div>`;
+  $("verPlan").addEventListener("click", () => abrirPlan(s.id, p));
+}
+
+async function abrirPlan(solicitudId, plan) {
+  let p = plan;
+  if (!p) {
+    try { p = await pedir("POST", "/rest/v1/rpc/plan_pagos_de", { p_solicitud: solicitudId }); } catch (e) { avisar(e.message, true); return; }
+  }
+  if (!p) { avisar("Este crédito no tiene plan de pagos", true); return; }
+  const pr = p.proxima || {};
+  const chipCuota = (e) => ({ "Pagada": "completa", "Pendiente": "sin", "Vence hoy": "revision", "Vencida": "pendiente", "En mora": "alerta" }[e] || "sin");
+  abrirModal(`<div class="plan-cab">
+      <div><small>${esc(p.solicitud)} · ${esc(p.producto || "Crédito")}</small><h3>Plan de pagos</h3>
+        <div class="plan-sub">${esc(usd(p.monto))} · ${p.plazo} meses · ${esc(p.tasa_ea)} % E.A. · cuota ${esc(usd(Number(p.cuota_base) + Number(p.seguro || 0) + Number(p.comision || 0)))}</div></div>
+      <span class="chip ${ESTADOS_CREDITO[p.estado] || "sin"}">${esc(p.estado)}</span>
+    </div>
+    <div class="plan-mini">
+      <div><span>Saldo de capital</span><b class="num">${esc(usd(p.saldo_capital))}</b></div>
+      <div><span>Pagadas</span><b class="num">${p.pagadas} de ${p.plazo}</b></div>
+      <div><span>Vencido hoy</span><b class="num" style="${Number(p.vencido) > 0 ? "color:var(--rojo)" : ""}">${esc(usd(p.vencido))}</b></div>
+      <div><span>Para pagar todo</span><b class="num">${esc(usd(p.pago_total))}</b></div>
+      <div><span>Próxima cuota</span><b class="num">${pr.vence ? esc(fechaCortaIso(pr.vence)) : "—"}</b></div>
+      <div><span>Recaudado</span><b class="num">${esc(usd(p.recaudado))}</b></div>
+    </div>
+    <div class="progreso" style="margin:12px 0"><i style="width:${p.plazo ? Math.round(p.pagadas / p.plazo * 100) : 0}%"></i></div>
+    <div class="sec" style="margin-bottom:8px">Desembolsado el ${esc(fechaCortaIso(p.desembolsado_en))} a la cuenta ${esc(p.cuenta)}. Mora después de ${p.dias_gracia} días de gracia, a la tasa máxima legal (${esc(p.tasa_mora_ea)} % E.A.), sobre el capital de la cuota.</div>
+    <div style="overflow-x:auto;border:1px solid var(--linea);border-radius:12px"><table class="tabla plan-tabla"><thead><tr><th>#</th><th>Vence</th><th class="der">Capital</th><th class="der">Interés</th><th class="der">Cuota</th><th class="der">Mora</th><th>Estado</th></tr></thead><tbody>
+      ${(p.cuotas || []).map(k => `<tr style="cursor:default"><td class="num">${k.numero}</td><td>${esc(fechaCortaIso(k.vence))}</td>
+        <td class="der num">${esc(usd(k.capital))}</td><td class="der num">${esc(usd(k.interes))}</td><td class="der num"><b>${esc(usd(k.total))}</b></td>
+        <td class="der num" style="${Number(k.mora) > 0 ? "color:var(--rojo);font-weight:700" : ""}">${Number(k.mora) > 0 ? esc(usd(k.mora)) : "—"}</td>
+        <td><span class="chip ${chipCuota(k.estado)}">${esc(k.estado)}${k.estado === "En mora" ? " · " + k.dias_mora + " d" : ""}</span>${k.pagada_en ? `<div class="sec">${esc(fechaCortaIso(k.pagada_en))}</div>` : ""}</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="pie-modal">
+      <button class="boton claro" id="mCancelar">Cerrar</button>
+      ${esAdmin() && p.estado !== "Pagado" ? '<button class="boton verde" id="pagoExterno">Registrar pago externo</button>' : ""}
+    </div>`);
+  $("modal").firstElementChild.classList.add("ancho");
+  $("mCancelar").onclick = cerrarModal;
+  if ($("pagoExterno")) $("pagoExterno").onclick = () => registrarPagoExterno(p);
+}
+
+function registrarPagoExterno(p) {
+  const pr = p.proxima || {};
+  abrirModal(`<h3>Registrar pago externo · ${esc(p.solicitud)}</h3>
+    <div style="color:var(--gris);font-size:13.5px">Para pagos recibidos fuera de la app (consignación, transferencia bancaria o efectivo). No mueve el saldo de la cuenta del cliente. Queda en la auditoría con tu nombre.</div>
+    <label>¿Qué pagó el cliente?</label>
+    <select class="campo" id="peModo">
+      <option value="siguiente">Siguiente cuota${pr.vence ? " · " + esc(usd(Number(pr.total) + Number(pr.mora || 0))) : ""}</option>
+      ${Number(p.cuotas_vencidas) > 0 ? `<option value="vencidas">Todo lo vencido · ${esc(usd(p.vencido))}</option>` : ""}
+      <option value="total">Crédito completo · ${esc(usd(p.pago_total))}</option>
+    </select>
+    <label>Referencia del pago</label><input class="campo" id="peRef" maxlength="80" placeholder="Ej.: consignación Bancolombia 123456">
+    ${pieModal("Registrar pago", "verde")}`);
+  alConfirmar(async () => {
+    const r = await pedir("POST", "/rest/v1/rpc/registrar_pago_externo", { p_credito: p.id, p_modo: $("peModo").value, p_referencia: $("peRef").value.trim() });
+    avisar("Pago registrado · " + usd(r && r.monto));
+    if (vista === "cartera") pintarCartera();
+  });
+}
+
+// ===================== Versión 0.9.92: Clientes y cuentas =====================
+let clientesCtas = [], filtroClientes = "todas", buscarClientes = "", configAlertas = null;
+const CLASES_MOV = ["Entre sus cuentas", "Otra cuenta Sur Finanzas", "Recarga", "Retiro", "Sur Finanzas", "Pago de facturas", "Otros bancos"];
+async function pintarClientes() {
+  const caja = $("vistaClientes");
+  if (!clientesCtas.length) caja.innerHTML = '<div class="tarjeta"><div class="vacio">Cargando clientes y cuentas…</div></div>';
+  try { clientesCtas = await pedir("POST", "/rest/v1/rpc/clientes_y_cuentas", {}) || []; }
+  catch (e) {
+    caja.innerHTML = `<div class="tarjeta"><div class="vacio">${/clientes_y_cuentas|function|schema cache/i.test(e.message) ? "Falta instalar el SQL de la versión 0.9.92 en Supabase." : esc(e.message)}</div></div>`;
+    return;
+  }
+  if (vista !== "clientes") return;
+  const conCuenta = clientesCtas.filter(c => c.cuenta);
+  const saldoTotal = conCuenta.reduce((t, c) => t + Number(c.saldo || 0), 0);
+  const personal = (c) => c.rol && c.rol !== "cliente";
+  const kpis = [
+    { etq: "Saldo en cuentas", valor: "$ " + compacto(saldoTotal), pie: conCuenta.length + " cuentas", destacada: true },
+    { etq: "Clientes", valor: new Set(clientesCtas.filter(c => !personal(c)).map(c => c.perfil_id)).size, pie: clientesCtas.filter(c => !c.cuenta).length + " sin cuenta", color: "#1F6FEB" },
+    { etq: "Bloqueadas", valor: conCuenta.filter(c => c.estado === "Bloqueada").length, pie: "Cuentas protegidas", color: "#C8312E" },
+    { etq: "Con alertas", valor: conCuenta.filter(c => Number(c.alertas_30d) > 0).length, pie: "Últimos 30 días", color: "#E07A1F" },
+    { etq: "Con crédito vigente", valor: clientesCtas.filter(c => Number(c.creditos_vigentes) > 0).length, pie: "Clientes", color: "#13804B" },
+    { etq: "Sin movimiento 30 d", valor: conCuenta.filter(c => !Number(c.movimientos_30d)).length, pie: "Cuentas inactivas", color: "#A3B1C6" }
+  ];
+  const q = buscarClientes.trim().toLowerCase();
+  const lista = clientesCtas.filter(c => {
+    if (filtroClientes === "bloqueadas" && c.estado !== "Bloqueada") return false;
+    if (filtroClientes === "alertas" && !Number(c.alertas_30d)) return false;
+    if (filtroClientes === "personal" && !personal(c)) return false;
+    if (filtroClientes === "sincuenta" && c.cuenta) return false;
+    return !q || [c.nombre, c.numero_documento, c.cuenta, c.correo, c.telefono, c.pais, c.ciudad].some(v => String(v || "").toLowerCase().includes(q));
+  });
+  const filtros = [["todas", "Todas", clientesCtas.length], ["alertas", "Con alertas", conCuenta.filter(c => Number(c.alertas_30d) > 0).length],
+    ["bloqueadas", "Bloqueadas", conCuenta.filter(c => c.estado === "Bloqueada").length], ["personal", "Personal", clientesCtas.filter(personal).length],
+    ["sincuenta", "Sin cuenta", clientesCtas.filter(c => !c.cuenta).length]];
+  caja.innerHTML = `
+    <div class="kpis">${kpis.map(k => `<div class="tarjeta kpi ${k.destacada ? "destacada" : ""}" style="cursor:default">
+      <div class="etq">${k.color ? `<i style="background:${k.color}"></i>` : ""}${esc(k.etq)}</div>
+      <div class="valor num">${esc(k.valor)}</div><div class="pie">${esc(k.pie)}</div></div>`).join("")}</div>
+    <div class="filtros">${filtros.map(f => `<button data-fcli="${f[0]}" class="${filtroClientes === f[0] ? "activa" : ""}">${esc(f[1])}<b class="num">${f[2]}</b></button>`).join("")}</div>
+    <div class="herramientas"><div class="buscar">${ICONOS.buscar}<input class="campo" id="buscarClientes" placeholder="Buscar por nombre, documento, cuenta, correo o teléfono" value="${esc(buscarClientes)}"></div></div>
+    <div class="tarjeta"><div class="cuerpo" style="padding:0;overflow-x:auto">${lista.length ? `<table class="tabla tarjetas"><thead><tr>
+      <th>Cliente</th><th>Cuenta</th><th class="der">Saldo</th><th>Último movimiento</th><th>Alertas</th></tr></thead><tbody>
+      ${lista.map((c, i) => `<tr data-cli="${clientesCtas.indexOf(c)}">
+        <td><div class="persona"><div class="avatar" style="width:32px;height:32px;font-size:11px">${esc(iniciales(c.nombre))}</div><div>
+          <b>${esc(c.nombre)}</b>${personal(c) ? ' <span class="chip revision" style="margin-left:4px">Personal</span>' : ""}
+          <div class="sec">${esc([c.tipo_documento, c.numero_documento].filter(Boolean).join(" "))}${c.pais ? " · " + esc(c.pais) : ""}</div></div></div></td>
+        <td>${c.cuenta ? `<b>${esc(c.cuenta)}</b><div><span class="chip ${c.estado === "Bloqueada" ? "alerta" : "completa"}">${esc(c.estado)}</span></div>` : '<span class="chip sin">Sin cuenta</span>'}</td>
+        <td class="der num"><b>${c.cuenta ? esc(usd(c.saldo)) : "—"}</b></td>
+        <td>${c.ultimo_movimiento ? esc(hace(c.ultimo_movimiento)) : '<span class="sec">Sin movimientos</span>'}<div class="sec">${Number(c.movimientos_30d || 0)} en 30 días</div></td>
+        <td>${Number(c.alertas_30d) ? `<span class="chip alerta">${c.alertas_30d} alerta${c.alertas_30d > 1 ? "s" : ""}</span>` : '<span class="sec">—</span>'}</td>
+      </tr>`).join("")}</tbody></table>` : '<div class="vacio">No hay resultados.</div>'}</div></div>
+    <div class="sec" style="margin-top:10px">${esAdmin() ? "Ves todas las cuentas." : "Ves las cuentas de los clientes que tienes asignados."} Las cuentas del personal llevan la etiqueta Personal: nadie puede proponer abonos o débitos ni cambiar el estado de su propia cuenta.</div>`;
+  caja.querySelectorAll("[data-fcli]").forEach(b => b.addEventListener("click", () => { filtroClientes = b.dataset.fcli; pintarClientes(); }));
+  $("buscarClientes").addEventListener("input", (e) => { buscarClientes = e.target.value; clearTimeout(pintarClientes.t); pintarClientes.t = setTimeout(() => { pintarClientes().then(() => { const i = $("buscarClientes"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 350); });
+  caja.querySelectorAll("[data-cli]").forEach(r => r.addEventListener("click", () => { const c = clientesCtas[Number(r.dataset.cli)]; if (c.cuenta) abrirCuenta(c); else avisar("Este cliente aún no tiene cuenta Sur Finanzas", true); }));
+}
+
+async function abrirCuenta(c) {
+  let movs;
+  try { movs = await pedir("POST", "/rest/v1/rpc/movimientos_cuenta_detalle", { p_cuenta: c.cuenta, p_desde: null, p_hasta: null }) || []; }
+  catch (e) { avisar(e.message, true); return; }
+  const propia = c.perfil_id === yo.id;
+  const st = { clase: "", desde: "", hasta: "", q: "" };
+  const hace30 = Date.now() - 30 * 864e5;
+  const m30 = movs.filter(m => new Date(m.creado_en).getTime() >= hace30);
+  const entra30 = m30.filter(m => m.tipo === "ingreso").reduce((t, m) => t + Number(m.monto), 0);
+  const sale30 = m30.filter(m => m.tipo === "egreso").reduce((t, m) => t + Number(m.monto), 0);
+  // Con quién transfiere: otras cuentas Sur Finanzas
+  const contrapartes = {};
+  movs.filter(m => /^SF-\d+$/.test(m.contraparte || "")).forEach(m => {
+    const k = m.contraparte;
+    contrapartes[k] = contrapartes[k] || { cuenta: k, nombre: m.contraparte_nombre || "", enviado: 0, recibido: 0, n: 0 };
+    contrapartes[k][m.tipo === "egreso" ? "enviado" : "recibido"] += Number(m.monto);
+    contrapartes[k].n++;
+  });
+  const top = Object.values(contrapartes).sort((a, b) => (b.enviado + b.recibido) - (a.enviado + a.recibido)).slice(0, 6);
+  const alertas = movs.filter(m => m.alertas && m.alertas.length);
+  abrirModal(`<div class="plan-cab">
+      <div><small>${esc(c.nombre)}${c.rol && c.rol !== "cliente" ? " · Personal" : ""}</small><h3>Cuenta ${esc(c.cuenta)}</h3>
+        <div class="plan-sub">${esc([c.tipo_documento, c.numero_documento].filter(Boolean).join(" "))}${c.pais ? " · " + esc(c.pais) : ""}${c.correo ? " · " + esc(c.correo) : ""}${c.telefono ? " · " + esc(c.telefono) : ""}</div></div>
+      <span class="chip ${c.estado === "Bloqueada" ? "alerta" : "completa"}">${esc(c.estado)}</span>
+    </div>
+    <div class="plan-mini">
+      <div><span>Saldo</span><b class="num">${esc(usd(c.saldo))}</b></div>
+      <div><span>Entradas 30 días</span><b class="num" style="color:var(--verde)">+ ${esc(usd(entra30))}</b></div>
+      <div><span>Salidas 30 días</span><b class="num" style="color:var(--rojo)">− ${esc(usd(sale30))}</b></div>
+      <div><span>Abierta</span><b class="num">${esc(fechaCortaIso(c.abierta_en))}</b></div>
+      <div><span>Solicitudes</span><b class="num">${Number(c.solicitudes || 0)}</b></div>
+      <div><span>Créditos vigentes</span><b class="num">${Number(c.creditos_vigentes || 0)}</b></div>
+    </div>
+    <div class="acciones" style="margin:12px 0 4px">
+      ${propia ? '<span class="sec">Es tu propia cuenta: no puedes proponer abonos o débitos ni cambiar su estado.</span>' : `
+        <button class="boton claro" id="ctaAjuste">Proponer abono o débito</button>
+        ${esAdmin() ? (c.estado === "Bloqueada" ? '<button class="boton verde" id="ctaEstado">Activar cuenta</button>' : '<button class="boton peligro" id="ctaEstado">Bloquear cuenta</button>') : ""}`}
+    </div>
+    ${alertas.length ? `<div class="bloque-sec"><h4>Alertas <small>${alertas.length}</small></h4>${alertas.slice(0, 8).map(m => `<div class="alerta-mov"><b>${esc(fecha(m.creado_en))} · ${m.tipo === "egreso" ? "−" : "+"} ${esc(usd(m.monto))}</b><span>${esc(m.alertas.join(" · "))}</span></div>`).join("")}</div>` : ""}
+    <div class="bloque-sec"><h4>Con quién transfiere <small>Cuentas Sur Finanzas</small></h4>
+      ${top.length ? top.map(t => `<div class="contra"><div><b>${esc(t.nombre || "Cliente")}</b><span>${esc(t.cuenta)} · ${t.n} movimientos</span></div>
+        <div class="der"><span style="color:var(--rojo)">Enviado ${esc(usd(t.enviado))}</span><span style="color:var(--verde)">Recibido ${esc(usd(t.recibido))}</span></div></div>`).join("") : '<div class="sec">No tiene transferencias con otras cuentas Sur Finanzas.</div>'}
+    </div>
+    <div class="bloque-sec"><h4>Movimientos <small id="ctaCuenta"></small></h4>
+      <div class="filtros" id="ctaClases" style="margin-bottom:8px"></div>
+      <div class="movFiltros"><input class="campo" id="ctaBuscar" type="search" placeholder="Buscar por descripción, cuenta, nombre o monto">
+        <div class="movFechas"><div><span>Desde</span><input class="campo" id="ctaDesde" type="date"></div><div><span>Hasta</span><input class="campo" id="ctaHasta" type="date"></div></div></div>
+      <div class="movLista" id="ctaMovs" style="max-height:340px;margin-top:10px"></div>
+    </div>
+    <div class="pie-modal"><button class="boton claro" id="mCancelar">Cerrar</button><button class="boton primario" id="ctaCsv">Exportar a Excel (CSV)</button></div>`);
+  $("modal").firstElementChild.classList.add("ancho");
+  const filtrados = () => {
+    const q = st.q.trim().toLowerCase().replace(",", ".");
+    return movs.filter(m => {
+      const dia = new Date(m.creado_en).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+      if (st.clase && m.clase !== st.clase) return false;
+      if (st.desde && dia < st.desde) return false;
+      if (st.hasta && dia > st.hasta) return false;
+      return !q || [m.descripcion, m.contraparte, m.contraparte_nombre, Number(m.monto).toFixed(2), m.clase].some(v => String(v || "").toLowerCase().includes(q));
+    });
+  };
+  const pintarMovs = () => {
+    const cuentaClases = {};
+    movs.forEach(m => { cuentaClases[m.clase] = (cuentaClases[m.clase] || 0) + 1; });
+    $("ctaClases").innerHTML = [["", "Todos", movs.length], ...CLASES_MOV.filter(k => cuentaClases[k]).map(k => [k, k, cuentaClases[k]])]
+      .map(f => `<button data-clase="${esc(f[0])}" class="${st.clase === f[0] ? "activa" : ""}">${esc(f[1])}<b class="num">${f[2]}</b></button>`).join("");
+    $("ctaClases").querySelectorAll("[data-clase]").forEach(b => b.addEventListener("click", () => { st.clase = b.dataset.clase; pintarMovs(); }));
+    const l = filtrados();
+    $("ctaCuenta").textContent = `${l.length} de ${movs.length}`;
+    $("ctaMovs").innerHTML = l.length ? l.slice(0, 400).map(m => `<div class="movFila" style="cursor:default${m.alertas && m.alertas.length ? ";box-shadow:inset 3px 0 0 #C8312E" : ""}">
+        <span class="movIcono ${m.tipo === "egreso" ? "sale" : "entra"}">${m.tipo === "egreso" ? "↑" : "↓"}</span>
+        <span class="movTexto"><b>${esc(m.descripcion || m.contraparte || "Movimiento")}</b>
+          <small>${esc(fecha(m.creado_en))} · ${esc(m.clase)}${/^SF-\d+$/.test(m.contraparte || "") ? " · " + esc(m.contraparte) + (m.contraparte_nombre ? " (" + esc(m.contraparte_nombre) + ")" : "") : ""}</small>
+          ${m.alertas && m.alertas.length ? `<small style="color:var(--rojo)">⚠ ${esc(m.alertas.join(" · "))}</small>` : ""}</span>
+        <span class="movMonto ${m.tipo === "egreso" ? "sale" : "entra"}">${m.tipo === "egreso" ? "−" : "+"}${esc(usd(m.monto))}<small class="sec" style="display:block;font-weight:500;text-align:right">Saldo ${esc(usd(m.saldo_despues))}</small></span>
+      </div>`).join("") : '<div class="movVacio">No hay movimientos con estos filtros.</div>';
+  };
+  pintarMovs();
+  $("ctaBuscar").addEventListener("input", (e) => { st.q = e.target.value; pintarMovs(); });
+  $("ctaDesde").addEventListener("input", (e) => { st.desde = e.target.value; pintarMovs(); });
+  $("ctaHasta").addEventListener("input", (e) => { st.hasta = e.target.value; pintarMovs(); });
+  $("mCancelar").onclick = cerrarModal;
+  $("ctaCsv").onclick = () => exportarCsv(c, filtrados());
+  if ($("ctaAjuste")) $("ctaAjuste").onclick = () => proponerAjuste(c.cuenta, { cliente: { nombre: c.nombre }, id_solicitud: null, cliente_id: c.perfil_id });
+  if ($("ctaEstado")) $("ctaEstado").onclick = () => {
+    const bloquear = c.estado !== "Bloqueada";
+    abrirModal(`<h3>${bloquear ? "Bloquear" : "Activar"} la cuenta ${esc(c.cuenta)}</h3>
+      <div style="color:var(--gris);font-size:13.5px">${bloquear ? "Mientras esté bloqueada, el cliente no podrá transferir ni retirar. Se desbloquea sola si recarga mínimo 50 USD, o cuando administración la active." : "El cliente podrá volver a operar con normalidad."} El cliente recibe un aviso y el cambio queda en la auditoría.</div>
+      <label>Motivo (interno)</label><textarea class="campo" id="ctaMotivo" rows="3" maxlength="300"></textarea>
+      ${pieModal(bloquear ? "Bloquear" : "Activar", bloquear ? "peligro" : "verde")}`);
+    alConfirmar(async () => {
+      const r = await pedir("POST", "/rest/v1/rpc/cambiar_estado_cuenta", { p_cuenta: c.cuenta, p_estado: bloquear ? "Bloqueada" : "Activa", p_motivo: $("ctaMotivo").value.trim() });
+      avisar(r || "Listo");
+      if (vista === "clientes") pintarClientes();
+    });
+  };
+}
+
+function exportarCsv(c, movs) {
+  const celda = (v) => { const t = String(v == null ? "" : v); return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const filas = [["Fecha", "Tipo", "Clase", "Monto USD", "Saldo después USD", "Contraparte", "Nombre contraparte", "Descripción", "Alertas"]]
+    .concat(movs.map(m => [new Date(m.creado_en).toLocaleString("es-CO", { timeZone: "America/Bogota" }), m.tipo === "egreso" ? "Salida" : "Entrada", m.clase,
+      Number(m.monto).toFixed(2).replace(".", ","), Number(m.saldo_despues).toFixed(2).replace(".", ","), m.contraparte, m.contraparte_nombre || "", m.descripcion || "", (m.alertas || []).join(" | ")]));
+  const texto = "﻿" + filas.map(f => f.map(celda).join(";")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([texto], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = `movimientos_${c.cuenta}_${new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" })}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  avisar("Archivo descargado: " + movs.length + " movimientos");
+}
+
+// Umbrales de alertas (administración, en Condiciones)
+async function tarjetaAlertas() {
+  try { const r = await pedir("GET", "/rest/v1/config_alertas?select=*&id=eq.1"); configAlertas = r && r[0]; } catch (_) { configAlertas = null; }
+  if (!configAlertas) return "";
+  const a = configAlertas;
+  return `<div class="tarjeta" style="margin-top:16px"><div class="cab"><h3>Alertas de movimientos raros</h3><span>Clientes y cuentas</span></div>
+    <div class="cuerpo"><div class="sec" style="margin-bottom:10px">Se marcan en rojo en la ficha de cada cuenta para revisar posibles fraudes o lavado de activos.</div>
+      <div class="leyenda" style="grid-template-columns:1fr">
+        <div><i style="background:#C8312E"></i>Monto alto: un movimiento de $ ${esc(a.monto_alto)} USD o más</div>
+        <div><i style="background:#E07A1F"></i>Ráfaga: ${esc(a.rafaga_cantidad)} o más salidas en ${esc(a.rafaga_minutos)} minutos</div>
+        <div><i style="background:#E0A100"></i>Cuenta nueva: menos de ${esc(a.cuenta_nueva_dias)} días y $ ${esc(a.cuenta_nueva_monto)} USD o más en salidas en un día</div>
+      </div>
+      <div class="acciones" style="margin-top:12px"><button class="boton claro" id="editarAlertas">Cambiar umbrales</button></div></div></div>`;
+}
+function editarAlertas() {
+  const a = configAlertas;
+  abrirModal(`<h3>Umbrales de alertas</h3>
+    <label>Monto alto (USD)</label><input class="campo" id="alMonto" type="number" min="1" step="1" value="${esc(a.monto_alto)}">
+    <label>Ráfaga: cantidad de salidas</label><input class="campo" id="alCant" type="number" min="2" step="1" value="${esc(a.rafaga_cantidad)}">
+    <label>Ráfaga: en cuántos minutos</label><input class="campo" id="alMin" type="number" min="5" max="1440" step="1" value="${esc(a.rafaga_minutos)}">
+    <label>Cuenta nueva: días desde la apertura</label><input class="campo" id="alDias" type="number" min="1" max="365" step="1" value="${esc(a.cuenta_nueva_dias)}">
+    <label>Cuenta nueva: salidas en un día (USD)</label><input class="campo" id="alNueva" type="number" min="1" step="1" value="${esc(a.cuenta_nueva_monto)}">
+    ${pieModal("Guardar")}`);
+  alConfirmar(async () => {
+    await pedir("POST", "/rest/v1/rpc/guardar_config_alertas", { p: { monto_alto: Number($("alMonto").value), rafaga_cantidad: Number($("alCant").value), rafaga_minutos: Number($("alMin").value), cuenta_nueva_dias: Number($("alDias").value), cuenta_nueva_monto: Number($("alNueva").value) } });
+    avisar("Umbrales guardados");
+    if (vista === "condiciones") { $("vistaCondiciones").innerHTML = ""; pintarCondiciones(); }
+  });
+}
+
 // ---------- Condiciones de crédito (solo administración) ----------
 let productos = [], condiciones = [], paisCondiciones = "Colombia";
 async function pintarCondiciones() {
@@ -1430,14 +1819,16 @@ async function pintarCondiciones() {
         const borradores = condiciones.filter(c => c.producto_id === p.id && dePais(c) && c.estado === "borrador");
         return `<div class="doc">
           <div class="info"><b>${esc(p.nombre)}</b>
-            <span style="display:block">${v ? `Vigente: ${esc(v.tasa_ea)} % E.A. · ${esc(v.plazo_min_meses)}–${esc(v.plazo_max_meses)} meses · usura ${esc(v.tasa_usura_ea)} % (${esc(v.usura_fecha)}) · desde ${esc(v.vigente_desde)}` : "Sin condiciones validadas"}</span>
+            <span style="display:block">${v ? `Vigente: ${esc(v.tasa_ea)} % E.A. · ${esc(v.plazo_min_meses)}–${esc(v.plazo_max_meses)} meses · usura ${esc(v.tasa_usura_ea)} % (${esc(v.usura_fecha)}) · desde ${esc(v.vigente_desde)}${v.monto_max ? " · máximo " + esc(dinero(v.monto_max, "USD")) : ""}` : "Sin condiciones validadas"}</span>
             ${borradores.map(b => `<span style="display:block;color:var(--ambar)">Borrador: ${esc(b.tasa_ea)} % E.A. · ${esc(b.plazo_min_meses)}–${esc(b.plazo_max_meses)} meses <button class="boton verde" style="padding:4px 10px;margin-left:6px" data-validar="${b.id}">Validar</button></span>`).join("")}
           </div>
           <span class="chip ${v ? "completa" : "alerta"}">${v ? "Validada" : "Pendiente"}</span>
           <div class="acciones"><button class="boton claro" data-nuevacond="${p.id}">Nueva condición</button></div>
         </div>`;
       }).join("")}
-    </div></div>`;
+    </div></div>
+    <div id="cajaAlertas"></div>`;
+  tarjetaAlertas().then(h => { if ($("cajaAlertas")) { $("cajaAlertas").innerHTML = h; if ($("editarAlertas")) $("editarAlertas").addEventListener("click", editarAlertas); } });
   $("paisCond").addEventListener("change", (e) => { paisCondiciones = e.target.value; pintarCondiciones(); });
   document.querySelectorAll("#vistaCondiciones [data-nuevacond]").forEach(b => b.addEventListener("click", () => nuevaCondicion(productos.find(p => String(p.id) === b.dataset.nuevacond))));
   document.querySelectorAll("#vistaCondiciones [data-validar]").forEach(b => b.addEventListener("click", () => conBloqueo(b, async () => {
@@ -1452,6 +1843,7 @@ function nuevaCondicion(p) {
     <label>Tasa efectiva anual (% E.A.)</label><input class="campo" id="kTasa" type="number" step="0.01" min="0.01">
     <label>Plazo mínimo (meses)</label><input class="campo" id="kMin" type="number" step="1" min="1" value="6">
     <label>Plazo máximo (meses)</label><input class="campo" id="kMax" type="number" step="1" min="1" value="72">
+    <label>Monto máximo por crédito (USD, opcional)</label><input class="campo" id="kMontoMax" type="number" step="1" min="1" placeholder="Vacío = sin máximo propio (tope general $ 1.000.000)">
     <label>Seguro mensual (USD, opcional)</label><input class="campo" id="kSeguro" type="number" step="0.01" min="0" value="0">
     <label>Comisión mensual (USD, opcional)</label><input class="campo" id="kComision" type="number" step="0.01" min="0" value="0">
     <label>Tope legal de interés vigente en ${esc(paisCondiciones)} (% E.A.)</label><input class="campo" id="kUsura" type="number" step="0.01" min="0.01">
@@ -1464,7 +1856,7 @@ function nuevaCondicion(p) {
     const num = (id) => $(id).value === "" ? null : Number($(id).value);
     await pedir("POST", "/rest/v1/config_financiera", {
       producto_id: p.id, pais: paisCondiciones, tasa_ea: num("kTasa"), plazo_min_meses: num("kMin"), plazo_max_meses: num("kMax"),
-      seguro_mensual: num("kSeguro") || 0, comision_mensual: num("kComision") || 0, tasa_usura_ea: num("kUsura"),
+      seguro_mensual: num("kSeguro") || 0, monto_max: num("kMontoMax"), comision_mensual: num("kComision") || 0, tasa_usura_ea: num("kUsura"),
       usura_fecha: $("kUsuraFecha").value || null, usura_fuente: $("kFuente").value.trim() || null, vigente_desde: $("kDesde").value || null
     }, { Prefer: "return=minimal" });
     avisar("Borrador guardado. Ahora tócalo en Validar.");
