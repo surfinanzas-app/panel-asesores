@@ -275,6 +275,43 @@
   .aviso-flotante.error { background: var(--rojo); }
   .sec { font-size: 12px; color: var(--gris); }
   .legal { text-align: center; color: var(--gris2); font-size: 11.5px; margin-top: 26px; }
+
+.movFiltros{display:grid;gap:8px;min-width:0}
+.movFiltros .campo{width:100%;max-width:100%;box-sizing:border-box;min-width:0;margin:0}
+.movFechas>div{min-width:0}
+.movFechas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.movFechas span{display:block;font-size:11.5px;color:var(--gris);margin:0 0 3px 2px;font-weight:600}
+.movInfo{font-size:12.5px;color:var(--gris);margin:8px 2px 6px}
+.movLista{max-height:240px;overflow-y:auto;border:1px solid #DCE4F0;border-radius:12px;background:#F7F9FC}
+.movLista:empty{display:none}
+.movFila{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid #E8EDF5;padding:10px 12px;cursor:pointer;font:inherit}
+.movFila:last-child{border-bottom:0}
+.movFila:hover{background:#F0F6FF}
+.movFila.elegido{background:#E6F0FF;box-shadow:inset 3px 0 0 #1F6FEB}
+.movIcono{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none}
+.movIcono.entra{background:#E3F6EC;color:#13804B}.movIcono.sale{background:#FDECEC;color:#B42318}
+.movTexto{flex:1;min-width:0}
+.movTexto b{display:block;font-size:13.5px;color:#0A1F4F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.movTexto small{display:block;font-size:11.5px;color:var(--gris)}
+.movMonto{font-weight:800;font-size:13.5px;white-space:nowrap}
+.movMonto.entra{color:#13804B}.movMonto.sale{color:#B42318}
+.movVacio{padding:14px;font-size:13px;color:var(--gris);text-align:center}
+
+.doc .ia{width:100%;border-radius:12px;padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:6px}
+.doc .ia.neutra{background:var(--grisSuave);color:var(--gris);flex-direction:row;flex-wrap:wrap;align-items:center}
+.doc .ia.neutra .iaTxt{flex:1;min-width:160px}
+.doc .ia.lista{background:#EEF5FF;border:1px solid #CFE0FF}
+.doc .ia.ok{background:var(--verdeSuave);color:var(--verde)}
+.doc .ia.mal{background:var(--rojoSuave);border:1px solid #F5C2C0;color:var(--rojo)}
+.doc .ia .iaTit{font-weight:800;color:#0A1F4F}
+.doc .ia.mal .iaTit{color:var(--rojo)}.doc .ia.ok .iaTit{color:var(--verde)}
+.doc .ia ul{margin:0;padding-left:18px}
+.doc .iaDatos{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 12px;background:#fff;border-radius:9px;padding:8px 10px}
+.doc .iaDatos div{display:flex;flex-direction:column;min-width:0}
+.doc .iaDatos span{font-size:11px;color:var(--gris)}
+.doc .iaDatos b{font-size:12.5px;color:#0A1F4F;overflow-wrap:anywhere}
+.doc .iaObs{font-size:12px;color:var(--ambar)}
+.doc .iaBotones{display:flex;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -1211,7 +1248,16 @@ async function proponerAjuste(cuenta, s) {
     <label>Tipo</label>
     <select class="campo" id="aTipo"><option value="abono">Abono (sube el saldo)</option><option value="cargo">Débito (baja el saldo)</option></select>
     <label>Motivo oficial</label><select class="campo" id="aMotivo"></select>
-    <div id="aMovCaja" class="oculto"><label>Movimiento original que se corrige</label><select class="campo" id="aMov"></select></div>
+    <div id="aMovCaja" class="oculto">
+      <label>Movimiento original que se corrige</label>
+      <div class="movFiltros">
+        <input class="campo" id="aMovBuscar" type="search" placeholder="Buscar por descripción, banco o monto">
+        <div class="movFechas"><div><span>Desde</span><input class="campo" id="aMovDesde" type="date"></div><div><span>Hasta</span><input class="campo" id="aMovHasta" type="date"></div></div>
+      </div>
+      <div id="aMovInfo" class="movInfo"></div>
+      <div id="aMovLista" class="movLista"></div>
+      <input type="hidden" id="aMov" value="">
+    </div>
     <label>Monto (USD)</label><input class="campo" id="aMonto" type="number" min="0.01" step="0.01">
     <label>Detalle (opcional)</label><input class="campo" id="aDetalle" maxlength="160" placeholder="Ej.: el cliente lo reportó por WhatsApp el 29/11">
     <label>Soporte: foto o PDF (obligatorio)</label><input class="campo" id="aArchivo" type="file" accept="image/jpeg,image/png,application/pdf">
@@ -1222,23 +1268,59 @@ async function proponerAjuste(cuenta, s) {
     $("aMotivo").innerHTML = motivos.filter(m => m.tipo === tipo).map(m => `<option value="${esc(m.codigo)}">${esc(m.codigo)} · ${esc(m.nombre)}</option>`).join("");
     elegirMotivo();
   };
+  // Qué movimientos sirven para cada motivo
+  const esRecarga = x => /^recarga con tarjeta/i.test(x.descripcion || "") || /paypal|bold/i.test(x.contraparte || "");
+  const filtroMotivo = {
+    "CA-01": { f: x => x.tipo === "ingreso" && esRecarga(x), txt: "recargas con tarjeta (PayPal o Bold)" },
+    "CA-02": { f: x => x.tipo === "ingreso" && !esRecarga(x), txt: "entradas que no son recargas" },
+    "AB-01": { f: x => x.tipo === "egreso", txt: "salidas de la cuenta" },
+    "AB-02": { f: x => x.tipo === "egreso", txt: "salidas de la cuenta" }
+  };
+  const diaLocal = f => { const d = new Date(f); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const pintarMovimientos = () => {
+    const m = motivos.find(x => x.codigo === $("aMotivo").value);
+    if (!m || !m.requiere_movimiento) return;
+    const regla = filtroMotivo[m.codigo] || { f: x => x.tipo === ($("aTipo").value === "abono" ? "egreso" : "ingreso"), txt: "movimientos" };
+    const q = $("aMovBuscar").value.trim().toLowerCase().replace(",", ".");
+    const desde = $("aMovDesde").value, hasta = $("aMovHasta").value;
+    const base = movimientos.filter(regla.f);
+    const lista = base.filter(x => {
+      const dia = diaLocal(x.creado_en);
+      if (desde && dia < desde) return false;
+      if (hasta && dia > hasta) return false;
+      if (!q) return true;
+      return ((x.descripcion || "") + " " + (x.contraparte || "") + " " + Number(x.monto).toFixed(2) + " " + fechaCorta(x.creado_en)).toLowerCase().includes(q);
+    });
+    $("aMovInfo").textContent = base.length ? `Mostrando ${lista.length} de ${base.length} ${regla.txt}. Toca uno para elegirlo.` : `Esta cuenta no tiene ${regla.txt}.`;
+    const elegido = $("aMov").value;
+    $("aMovLista").innerHTML = lista.length ? lista.map(x => `
+      <button type="button" class="movFila${String(x.id) === elegido ? " elegido" : ""}" data-id="${x.id}" data-monto="${x.monto}">
+        <span class="movIcono ${x.tipo === "egreso" ? "sale" : "entra"}">${x.tipo === "egreso" ? "↑" : "↓"}</span>
+        <span class="movTexto"><b>${esc(x.descripcion || x.contraparte || "Movimiento")}</b><small>${esc(fechaCorta(x.creado_en))}${x.contraparte && x.descripcion ? " · " + esc(x.contraparte) : ""} · N.º ${x.id}</small></span>
+        <span class="movMonto ${x.tipo === "egreso" ? "sale" : "entra"}">${x.tipo === "egreso" ? "−" : "+"}${esc(dinero(x.monto, "USD"))}</span>
+      </button>`).join("") : (base.length ? '<div class="movVacio">Ningún movimiento coincide con la búsqueda o las fechas.</div>' : "");
+    $("aMovLista").querySelectorAll(".movFila").forEach(b => b.addEventListener("click", () => {
+      $("aMov").value = b.dataset.id;
+      $("aMonto").value = b.dataset.monto;
+      pintarMovimientos();
+    }));
+  };
   const elegirMotivo = () => {
     const m = motivos.find(x => x.codigo === $("aMotivo").value);
     const pide = m && m.requiere_movimiento;
     $("aMovCaja").classList.toggle("oculto", !pide);
-    if (pide) {
-      const tipoMov = $("aTipo").value === "abono" ? "egreso" : "ingreso";
-      const lista = movimientos.filter(x => x.tipo === tipoMov);
-      $("aMov").innerHTML = lista.length ? '<option value="">Elige el movimiento…</option>' + lista.map(x => `<option value="${x.id}" data-monto="${x.monto}">${esc(fechaCorta(x.creado_en))} · ${x.tipo === "egreso" ? "Salida" : "Entrada"} · ${esc(dinero(x.monto, "USD"))} · ${esc(x.descripcion || x.contraparte || "")}</option>`).join("")
-        : `<option value="">No hay movimientos de ${tipoMov === "egreso" ? "salida" : "entrada"} en esta cuenta</option>`;
-    }
+    if ($("aMov").value) $("aMonto").value = "";
+    $("aMov").value = "";
+    if (pide) pintarMovimientos();
   };
   $("aTipo").addEventListener("change", llenar);
   $("aMotivo").addEventListener("change", elegirMotivo);
-  $("aMov").addEventListener("change", () => { const o = $("aMov").selectedOptions[0]; if (o && o.dataset.monto) $("aMonto").value = o.dataset.monto; });
+  ["aMovBuscar", "aMovDesde", "aMovHasta"].forEach(id => $(id).addEventListener("input", pintarMovimientos));
   llenar();
   alConfirmar(async () => {
     const archivo = $("aArchivo").files[0];
+    const mSel = motivos.find(x => x.codigo === $("aMotivo").value);
+    if (mSel && mSel.requiere_movimiento && !$("aMov").value) throw new Error("Elige en la lista el movimiento original que se corrige.");
     if (!archivo) throw new Error("Adjunta el soporte (foto o PDF).");
     if (archivo.size > 10 * 1024 * 1024) throw new Error("El soporte pesa más de 10 MB.");
     const ext = archivo.type === "application/pdf" ? "pdf" : archivo.type === "image/png" ? "png" : "jpg";
@@ -1458,6 +1540,11 @@ async function cargarDocumentos(s, puede) {
     return;
   }
   if (abiertaId !== s.id) return;
+  // Versión 0.9.91: lecturas con IA (si el SQL aún no está instalado, simplemente no se muestran)
+  let lecturas = [];
+  try { lecturas = await pedir("GET", `/rest/v1/lecturas_documento?select=id,documento_id,estado,datos,diferencias,error,actualizado_en&solicitud_id=eq.${s.id}`) || []; } catch (_) { lecturas = []; }
+  if (abiertaId !== s.id) return;
+  const lecturaDe = (d) => lecturas.find(l => String(l.documento_id) === String(d.id));
   const pendientes = docs.filter(d => d.estado === "Recibido").length;
   $("cuentaDocs").textContent = docs.length ? `${docs.length} · ${pendientes} por revisar` : "";
   if (!docs.length) { $("documentos").innerHTML = '<div style="color:var(--gris);font-size:13px">El cliente aún no ha enviado documentos. Puede hacerlo desde la app, en Mis solicitudes.</div>'; return; }
@@ -1474,9 +1561,30 @@ async function cargarDocumentos(s, puede) {
         ${puede && d.estado !== "Por corregir" ? `<button class="boton peligro" data-corrdoc="${d.id}">Por corregir</button>` : ""}
       </div>
       ${d.estado === "Por corregir" && d.nota_asesor ? `<div class="correccion">Pedido al cliente: ${esc(d.nota_asesor)}</div>` : ""}
+      ${htmlLectura(d, lecturaDe(d), puede)}
     </div>`;
   }).join("");
   const porId = (id) => docs.find(d => String(d.id) === String(id));
+  document.querySelectorAll("#documentos [data-leeria]").forEach(b => b.addEventListener("click", () => conBloqueo(b, async () => {
+    const d = porId(b.dataset.leeria);
+    b.textContent = "Leyendo… (hasta 30 s)";
+    let r;
+    try { r = await pedir("POST", "/functions/v1/leer-documento", { ruta: d.ruta, esperar: true, forzar: true }); }
+    catch (e) { throw new Error(/not found|404|Requested function/i.test(e.message) ? "Falta instalar la función leer-documento en Supabase." : e.message); }
+    avisar(r && r.estado === "Leído" ? "Lectura lista: coincide con el cliente" : r && r.estado === "Con diferencias" ? "Lectura lista: hay diferencias" : (r && (r.error || r.motivo)) || "Lectura terminada", !(r && r.estado === "Leído"));
+    await cargarDocumentos(s, puede);
+    cargarTodo(true);
+  })));
+  document.querySelectorAll("#documentos [data-confia]").forEach(b => b.addEventListener("click", () => {
+    const d = porId(b.dataset.confia);
+    confirmarLectura(s, d, lecturaDe(d), puede);
+  }));
+  document.querySelectorAll("#documentos [data-descia]").forEach(b => b.addEventListener("click", () => conBloqueo(b, async () => {
+    const d = porId(b.dataset.descia);
+    await pedir("POST", "/rest/v1/rpc/descartar_lectura_documento", { p_lectura: lecturaDe(d).id });
+    avisar("Lectura descartada. Revisa el documento a mano.");
+    await cargarDocumentos(s, puede);
+  })));
   document.querySelectorAll("#documentos [data-verdoc]").forEach(b => b.addEventListener("click", () => verDocumento(porId(b.dataset.verdoc), b)));
   document.querySelectorAll("#documentos [data-revdoc]").forEach(b => b.addEventListener("click", () => conBloqueo(b, async () => {
     await pedir("POST", "/rest/v1/rpc/revisar_documento", { p_id: Number(b.dataset.revdoc), p_estado: "Revisado", p_nota: null });
@@ -1500,6 +1608,95 @@ async function cargarDocumentos(s, puede) {
     });
   }));
 }
+// ===== Lectura de documentos con IA (versión 0.9.91) =====
+const TIPOS_CON_LECTURA = ["cedula", "rut", "camara_comercio", "ingresos", "extractos"];
+const RANGOS_INGRESOS = ["Menos de $ 500 USD", "$ 500 a $ 1.000 USD", "$ 1.000 a $ 3.000 USD", "$ 3.000 a $ 10.000 USD", "$ 10.000 a $ 50.000 USD", "Más de $ 50.000 USD"];
+const RANGOS_ANTIG = ["Menos de 6 meses", "6 meses a 1 año", "1 a 3 años", "3 a 5 años", "5 a 10 años", "Más de 10 años"];
+const OCUPACIONES = ["Empleado", "Independiente", "Empresario", "Pensionado", "Estudiante", "Otro"];
+function rangoIngresos(usd) {
+  const n = Number(usd) || 0;
+  if (!n) return "";
+  return n < 500 ? RANGOS_INGRESOS[0] : n < 1000 ? RANGOS_INGRESOS[1] : n < 3000 ? RANGOS_INGRESOS[2] : n < 10000 ? RANGOS_INGRESOS[3] : n < 50000 ? RANGOS_INGRESOS[4] : RANGOS_INGRESOS[5];
+}
+function rangoAntiguedad(fechaIso) {
+  const f = new Date(String(fechaIso || "") + "T12:00:00");
+  if (isNaN(f)) return "";
+  const meses = (Date.now() - f.getTime()) / (30.44 * 24 * 3600 * 1000);
+  if (meses < 0) return "";
+  return meses < 6 ? RANGOS_ANTIG[0] : meses < 12 ? RANGOS_ANTIG[1] : meses < 36 ? RANGOS_ANTIG[2] : meses < 60 ? RANGOS_ANTIG[3] : meses < 120 ? RANGOS_ANTIG[4] : RANGOS_ANTIG[5];
+}
+function filasLeidas(x) {
+  const filas = [
+    ["Persona", x.persona_nombre], ["Documento", x.persona_documento], ["NIT", x.nit], ["Razón social", x.razon_social],
+    ["Representante legal", x.representante_legal], ["Dirección", x.direccion], ["Actividad", x.actividad_economica],
+    ["Empresa que paga", x.empresa_empleadora], ["Cargo", x.cargo],
+    ["Ingresos", x.ingresos_mensuales ? Number(x.ingresos_mensuales).toLocaleString("es-CO") + " " + (x.moneda || "") + (x.ingresos_usd_mensual && x.moneda !== "USD" ? " (≈ $ " + Number(x.ingresos_usd_mensual).toLocaleString("es-CO") + " USD)" : "") : ""],
+    ["Fecha de inicio", x.fecha_inicio], ["Expedido", x.fecha_documento]
+  ].filter(f => f[1] !== undefined && f[1] !== null && String(f[1]).trim() !== "");
+  return filas.map(f => `<div><span>${esc(f[0])}</span><b>${esc(String(f[1]))}</b></div>`).join("");
+}
+function htmlLectura(d, l, puede) {
+  const leible = TIPOS_CON_LECTURA.includes(d.tipo) && d.cara !== "reverso";
+  if (!leible) return "";
+  if (!l) return puede ? `<div class="ia neutra"><span class="iaTit">✦ Lectura con IA</span><span class="iaTxt">Este documento aún no se ha leído.</span><button class="boton claro" data-leeria="${d.id}">Leer con IA</button></div>` : "";
+  const x = l.datos || {};
+  const obs = x.observaciones ? `<div class="iaObs">Observación de la IA: ${esc(x.observaciones)}</div>` : "";
+  if (l.estado === "Leyendo") return `<div class="ia neutra"><span class="iaTit">✦ Lectura con IA</span><span class="iaTxt">Leyendo el documento… actualiza en unos segundos.</span></div>`;
+  if (l.estado === "Error") return `<div class="ia neutra"><span class="iaTit">✦ Lectura con IA</span><span class="iaTxt">No se pudo leer: ${esc(l.error || "error desconocido")}</span>${puede ? `<button class="boton claro" data-leeria="${d.id}">Leer de nuevo</button>` : ""}</div>`;
+  if (l.estado === "Confirmado") return `<div class="ia ok"><span class="iaTit">✓ Datos confirmados</span><span class="iaTxt">El perfil del cliente se actualizó con este documento.</span></div>`;
+  if (l.estado === "Descartado") return `<div class="ia neutra"><span class="iaTit">Lectura descartada</span><span class="iaTxt">Se revisa a mano.</span>${puede ? `<button class="boton claro" data-leeria="${d.id}">Leer de nuevo</button>` : ""}</div>`;
+  if (l.estado === "Con diferencias") return `<div class="ia mal"><span class="iaTit">⚠ No coincide con el cliente · frenado</span>
+      <ul>${(l.diferencias || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+      <div class="iaDatos">${filasLeidas(x)}</div>${obs}
+      <span class="iaTxt">El documento pasó a «Por corregir» y el cliente recibió el aviso. No se actualizó ningún dato.</span>
+      ${puede ? `<div class="iaBotones"><button class="boton claro" data-leeria="${d.id}">Leer de nuevo</button></div>` : ""}</div>`;
+  return `<div class="ia lista"><span class="iaTit">✦ Lectura con IA · coincide con el cliente</span>
+      <div class="iaDatos">${filasLeidas(x)}</div>${obs}
+      ${puede ? `<div class="iaBotones"><button class="boton verde" data-confia="${d.id}">Confirmar y actualizar perfil</button><button class="boton claro" data-descia="${d.id}">Descartar</button></div>` : ""}</div>`;
+}
+function confirmarLectura(s, d, l, puede) {
+  if (!l) return;
+  const x = l.datos || {};
+  const c = s.cliente || {};
+  const esEmpresa = d.tipo === "rut" || d.tipo === "camara_comercio";
+  const sugerido = {
+    empresa_nit: esEmpresa ? (x.nit || "") : "",
+    empresa_razon_social: esEmpresa ? (x.razon_social || "") : "",
+    representante_legal: esEmpresa ? (x.representante_legal || "") : "",
+    direccion_notificacion: esEmpresa ? (x.direccion || "") : "",
+    actividad_economica: x.actividad_economica || (x.cargo ? "Empleado · " + x.cargo : ""),
+    empresa: x.empresa_empleadora || (esEmpresa ? (x.razon_social || "") : ""),
+    ingresos_rango: rangoIngresos(x.ingresos_usd_mensual),
+    antiguedad_laboral: rangoAntiguedad(x.fecha_inicio),
+    ocupacion: x.empresa_empleadora || d.tipo === "ingresos" ? (x.empresa_empleadora ? "Empleado" : "") : esEmpresa && x.nit ? "Empresario" : ""
+  };
+  const campo = (id, et, actual, max) => `<label>${et}</label><input class="campo" id="cf_${id}" maxlength="${max}" value="${esc(sugerido[id])}" placeholder="${actual ? "Actual: " + esc(actual) + " (vacío = no cambiar)" : "Vacío = no cambiar"}">`;
+  const lista = (id, et, opciones, actual) => `<label>${et}</label><select class="campo" id="cf_${id}"><option value="">${actual ? "No cambiar (actual: " + esc(actual) + ")" : "No cambiar"}</option>${opciones.map(o => `<option${o === sugerido[id] ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  abrirModal(`<h3>Confirmar datos del documento</h3>
+    <div style="color:var(--gris);font-size:13.5px">${esc(TIPOS_DOC[d.tipo] || "Documento")} de ${esc(c.nombre || "")}. Revisa contra el archivo (botón Ver) y corrige lo que haga falta. Al confirmar se actualiza «Laboral y empresa» del cliente y el documento queda Revisado.</div>
+    ${d.tipo === "cedula" ? '<div class="aviso">La cédula solo verifica la identidad: no cambia datos laborales.</div>' : `
+    ${campo("empresa_nit", "NIT", c.empresa_nit, 20)}
+    ${campo("empresa_razon_social", "Razón social", c.empresa_razon_social, 200)}
+    ${campo("representante_legal", "Representante legal", "", 120)}
+    ${campo("direccion_notificacion", "Dirección de notificación", "", 200)}
+    ${campo("actividad_economica", "Actividad económica", c.actividad_economica, 150)}
+    ${campo("empresa", "Empresa o negocio", "", 150)}
+    ${lista("ocupacion", "Ocupación", OCUPACIONES, "")}
+    ${lista("ingresos_rango", "Ingresos mensuales (USD)", RANGOS_INGRESOS, c.ingresos_rango)}
+    ${lista("antiguedad_laboral", "Antigüedad", RANGOS_ANTIG, c.antiguedad_laboral)}`}
+    <div class="aviso">Con actividad, ingresos y antigüedad completos, o con NIT y razón social, el tope diario del cliente sube a $ 50.000 USD.</div>
+    ${pieModal("Confirmar y actualizar")}`);
+  alConfirmar(async () => {
+    const datos = {};
+    ["empresa_nit", "empresa_razon_social", "representante_legal", "direccion_notificacion", "actividad_economica", "empresa", "ocupacion", "ingresos_rango", "antiguedad_laboral"]
+      .forEach(k => { const e = $("cf_" + k); if (e && e.value.trim()) datos[k] = e.value.trim(); });
+    const r = await pedir("POST", "/rest/v1/rpc/confirmar_lectura_documento", { p_lectura: l.id, p_datos: datos });
+    avisar("Perfil actualizado · tope diario $ " + Number((r && r.tope) || 0).toLocaleString("es-CO") + " USD");
+    await cargarDocumentos(s, puede);
+    cargarTodo(true);
+  });
+}
+
 // Abre el archivo con un enlace temporal (5 minutos); el archivo nunca es público
 async function verDocumento(d, boton) {
   if (!d) return;
