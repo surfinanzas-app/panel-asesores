@@ -366,6 +366,8 @@ const ESTADOS = [
   { clave: "Información pendiente", corto: "Información pendiente", css: "pendiente", color: "#E0A100" },
   { clave: "Finalizada", corto: "Finalizada", css: "finalizada", color: "#A3B1C6" }
 ];
+const PAISES = ["Colombia", "Argentina", "Bolivia", "Brasil", "Chile", "Costa Rica", "Ecuador", "El Salvador", "Guatemala", "Honduras", "México", "Nicaragua", "Panamá", "Paraguay", "Perú", "Puerto Rico", "República Dominicana", "Uruguay", "Venezuela"];
+const PLAZOS_APP = [6, 12, 18, 24, 36, 48, 60, 72];
 const MOTIVOS = { atendida: "Atendida", desistida: "El cliente desistió", no_continua: "No continúa" };
 const HORAS_ALERTA = 48;
 const TIPOS_DOC = { cedula: "Documento de identidad", extractos: "Extractos bancarios", ingresos: "Soporte de ingresos", rut: "RUT", camara_comercio: "Cámara de comercio", otro: "Otro documento" };
@@ -587,7 +589,7 @@ async function cargarSolicitudesBase() {
   try {
     try {
       return await pedir("GET", base.replace("tiene_cuenta_bancaria,", "tiene_cuenta_bancaria,producto_id,decision,monto_aprobado,plazo_meses,tasa_ea,motivo_decision,decidido_en,desembolsado_en,")
-        .replace("tipo_documento,numero_documento)", "tipo_documento,numero_documento,actividad_economica,ingresos_rango,antiguedad_laboral,empresa_razon_social,empresa_nit)"));
+        .replace("tipo_documento,numero_documento)", "tipo_documento,numero_documento,pais,actividad_economica,ingresos_rango,antiguedad_laboral,empresa_razon_social,empresa_nit)"));
     } catch (e1) {
       if (!/column/i.test(e1.message)) throw e1;
       return await pedir("GET", base.replace("tiene_cuenta_bancaria,", "tiene_cuenta_bancaria,producto_id,decision,monto_aprobado,plazo_meses,tasa_ea,motivo_decision,decidido_en,desembolsado_en,"));
@@ -913,13 +915,15 @@ function abrirDetalle(id) {
           <div class="aviso" style="margin-top:12px">Indica qué datos tiene la solicitud. No es una calificación de crédito ni una aprobación.</div>
         </div>
 
+        <div class="bloque"><h4>Preevaluación automática</h4><div id="preevaluacion"><div class="sec">Calculando…</div></div></div>
+
         <div class="bloque" id="bloqueCredito">${bloqueCredito(s)}</div>
 
         <div class="bloque"><h4>Cuenta Sur Finanzas del cliente</h4><div id="cuentasCliente"><div class="sec">Cargando…</div></div></div>
 
         <div class="bloque"><h4>Cliente</h4><div class="datos">
           ${dato("Nombre", c.nombre)}${dato("Teléfono", c.telefono)}${dato("Correo", c.correo)}
-          ${dato("Ciudad", s.ciudad || c.ciudad)}${dato("Documento", c.tipo_documento ? c.tipo_documento + " " + (c.numero_documento || "") : "")}
+          ${dato("Ciudad", s.ciudad || c.ciudad)}${c.pais ? dato("País", c.pais) : ""}${dato("Documento", c.tipo_documento ? c.tipo_documento + " " + (c.numero_documento || "") : "")}
           ${dato("Asesor", s.asesor ? s.asesor.nombre : "Sin asignar")}
         </div></div>
 
@@ -969,7 +973,7 @@ function abrirDetalle(id) {
   }));
   if ($("btnMensaje")) $("btnMensaje").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => enviarMensaje(s)));
   if ($("btnNota")) $("btnNota").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => guardarNota(s)));
-  cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede); cargarCuentasCliente(s, puede);
+  cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede); cargarCuentasCliente(s, puede); cargarPreevaluacion(s);
   document.querySelectorAll("#bloqueCredito [data-credito]").forEach(b => b.addEventListener("click", () => accionCredito(b.dataset.credito, s, b)));
 }
 
@@ -1023,11 +1027,54 @@ function accionCredito(tipo, s, boton) {
 }
 
 // Condición validada y vigente del producto (tasa, plazos, usura)
-async function condicionVigente(productoId) {
+function paisCliente(s) { return (s.cliente && s.cliente.pais) || "Colombia"; }
+async function condicionVigente(productoId, pais) {
   if (!productoId) return null;
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
-  const filas = await pedir("GET", `/rest/v1/config_financiera?select=*&producto_id=eq.${productoId}&estado=eq.validado&order=vigente_desde.desc&limit=10`);
-  return filas.find(c => (!c.vigente_desde || c.vigente_desde <= hoy) && (!c.vigente_hasta || c.vigente_hasta >= hoy)) || null;
+  let filas;
+  try {
+    filas = await pedir("GET", `/rest/v1/config_financiera?select=*&producto_id=eq.${productoId}&pais=eq.${encodeURIComponent(pais || "Colombia")}&estado=eq.validado&order=vigente_desde.desc&limit=10`);
+  } catch (e) {
+    if (!/pais/.test(e.message)) throw e;
+    filas = await pedir("GET", `/rest/v1/config_financiera?select=*&producto_id=eq.${productoId}&estado=eq.validado&order=vigente_desde.desc&limit=10`);
+  }
+  return filas.find(c => !c.entidad_aliada_id && (!c.vigente_desde || c.vigente_desde <= hoy) && (!c.vigente_hasta || c.vigente_hasta >= hoy)) || null;
+}
+// Preevaluación automática: plazo más corto en que la cuota cabe en el 40 % de los ingresos
+function preevaluar(s, cond) {
+  if (!cond) return { estado: "sin", texto: `No hay condiciones validadas para ${paisCliente(s)}.` };
+  const ingresos = s.moneda === "USD" && s.ingresos_mensuales ? Number(s.ingresos_mensuales) : null;
+  const monto = s.moneda === "USD" && s.monto ? Number(s.monto) : null;
+  if (!ingresos || !monto) return { estado: "sin", texto: "No se puede preevaluar: el monto o los ingresos no están en USD o faltan." };
+  const extras = Number(cond.seguro_mensual || 0) + Number(cond.comision_mensual || 0);
+  const tasa = Number(cond.tasa_ea);
+  const tope = ingresos * 0.4;
+  const plazos = PLAZOS_APP.filter(n => n >= cond.plazo_min_meses && n <= cond.plazo_max_meses);
+  for (const n of plazos) {
+    const cuota = cuotaMensual(monto, tasa, n, extras);
+    if (cuota <= tope) return { estado: "viable", monto, plazo: n, tasa, cuota, pct: cuota / ingresos * 100,
+      texto: `Viable: ${dinero(monto, "USD")} a ${n} meses, cuota de ${dinero(cuota.toFixed(2), "USD")} (${(cuota / ingresos * 100).toFixed(1)} % de los ingresos).` };
+  }
+  const n = plazos[plazos.length - 1] || cond.plazo_max_meses;
+  const i = Math.pow(1 + tasa / 100, 1 / 12) - 1;
+  const maximo = Math.max(0, Math.floor(((tope - extras) * (1 - Math.pow(1 + i, -n)) / i) / 100) * 100);
+  if (maximo <= 0) return { estado: "no", texto: "Los ingresos no alcanzan para una cuota dentro del 40 %." };
+  const cuota = cuotaMensual(maximo, tasa, n, extras);
+  return { estado: "ajustar", monto: maximo, plazo: n, tasa, cuota, pct: cuota / ingresos * 100,
+    texto: `Ajustar: el monto solicitado no cabe. Sugerido ${dinero(maximo, "USD")} a ${n} meses, cuota de ${dinero(cuota.toFixed(2), "USD")} (${(cuota / ingresos * 100).toFixed(1)} %).` };
+}
+async function cargarPreevaluacion(s) {
+  const caja = $("preevaluacion");
+  if (!caja) return;
+  let cond = null;
+  try { cond = await condicionVigente(s.producto_id, paisCliente(s)); } catch (_) { }
+  if (abiertaId !== s.id || !$("preevaluacion")) return;
+  const r = preevaluar(s, cond);
+  const color = r.estado === "viable" ? "var(--verde)" : r.estado === "ajustar" ? "var(--ambar)" : "var(--rojo)";
+  caja.innerHTML = `<div style="font-weight:700;color:${color};font-size:13.5px">${esc(r.texto)}</div>
+    ${cond ? `<div class="sec" style="margin-top:4px">Condiciones de ${esc(paisCliente(s))}: ${esc(cond.tasa_ea)} % E.A. · ${esc(cond.plazo_min_meses)}–${esc(cond.plazo_max_meses)} meses · tope legal ${esc(cond.tasa_usura_ea)} %. Regla: cuota hasta el 40 % de los ingresos. Es una sugerencia; la decisión es de administración.</div>` : ""}
+    ${esAdmin() && r.monto && s.decision == null && s.estado !== "Finalizada" ? `<div class="acciones" style="margin-top:10px"><button class="boton verde" id="usarSugerencia">Usar sugerencia para aprobar</button></div>` : ""}`;
+  if ($("usarSugerencia")) $("usarSugerencia").addEventListener("click", () => abrirAprobacion(s, r));
 }
 // Cuota fija mensual (sistema francés) a partir de la tasa efectiva anual
 function cuotaMensual(monto, tasaEa, meses, extras) {
@@ -1036,10 +1083,10 @@ function cuotaMensual(monto, tasaEa, meses, extras) {
   return base + (extras || 0);
 }
 
-async function abrirAprobacion(s) {
+async function abrirAprobacion(s, sugerencia) {
   const c = s.cliente || {};
   let cond = null, errorCond = "";
-  try { cond = await condicionVigente(s.producto_id); } catch (e) { errorCond = e.message; }
+  try { cond = await condicionVigente(s.producto_id, paisCliente(s)); } catch (e) { errorCond = e.message; }
   const extras = cond ? Number(cond.seguro_mensual || 0) + Number(cond.comision_mensual || 0) : 0;
   const ingresosUsd = s.moneda === "USD" && s.ingresos_mensuales ? Number(s.ingresos_mensuales) : null;
   const docsPend = docsPorRevisar[s.id] || 0;
@@ -1054,10 +1101,10 @@ async function abrirAprobacion(s) {
       </div>
       ${docsPend ? '<div class="aviso error">Hay documentos sin revisar. Revísalos antes de aprobar.</div>' : ""}
     </div>
-    ${cond ? `<div class="aviso">Condiciones validadas del producto: tasa <b>${esc(cond.tasa_ea)} % E.A.</b> · plazo de ${esc(cond.plazo_min_meses)} a ${esc(cond.plazo_max_meses)} meses · usura ${esc(cond.tasa_usura_ea)} % E.A. (${esc(cond.usura_fecha)}).</div>`
-      : `<div class="aviso error">${errorCond ? esc(errorCond) : "Este producto no tiene condiciones validadas (tasa, plazos y usura). Regístralas en Condiciones de crédito antes de aprobar."}</div>`}
-    <label>Monto aprobado (USD)</label><input class="campo" id="cMonto" type="number" min="1" step="0.01" value="${s.moneda === "USD" && s.monto ? Number(s.monto) : ""}">
-    <label>Plazo (meses)</label><input class="campo" id="cPlazo" type="number" step="1" ${cond ? `min="${cond.plazo_min_meses}" max="${cond.plazo_max_meses}" value="${cond.plazo_min_meses}"` : ""}>
+    ${cond ? `<div class="aviso">Condiciones validadas de ${esc(paisCliente(s))}: tasa <b>${esc(cond.tasa_ea)} % E.A.</b> · plazo de ${esc(cond.plazo_min_meses)} a ${esc(cond.plazo_max_meses)} meses · usura ${esc(cond.tasa_usura_ea)} % E.A. (${esc(cond.usura_fecha)}).</div>`
+      : `<div class="aviso error">${errorCond ? esc(errorCond) : `Este producto no tiene condiciones validadas para ${esc(paisCliente(s))} (tasa, plazos y tope legal). Regístralas en Condiciones de crédito antes de aprobar.`}</div>`}
+    <label>Monto aprobado (USD)</label><input class="campo" id="cMonto" type="number" min="1" step="0.01" value="${sugerencia && sugerencia.monto ? sugerencia.monto : s.moneda === "USD" && s.monto ? Number(s.monto) : ""}">
+    <label>Plazo (meses)</label><input class="campo" id="cPlazo" type="number" step="1" ${cond ? `min="${cond.plazo_min_meses}" max="${cond.plazo_max_meses}" value="${sugerencia && sugerencia.plazo ? sugerencia.plazo : cond.plazo_min_meses}"` : ""}>
     <label>Tasa efectiva anual (% E.A.)</label><input class="campo" id="cTasa" type="number" step="0.01" ${cond ? `value="${cond.tasa_ea}" max="${cond.tasa_usura_ea}"` : ""}>
     <div class="dato" id="cCalculo" style="margin-top:12px"></div>
     <label>Nota (opcional)</label><input class="campo" id="cNota" maxlength="300" placeholder="Condiciones o comentarios">
@@ -1129,7 +1176,7 @@ async function cargarCuentasCliente(s, puede, silencioso) {
 function cambiarEstadoCuenta(cuenta, estado, s, puede) {
   const bloquear = estado === "Bloqueada";
   abrirModal(`<h3>${bloquear ? "Bloquear" : "Activar"} la cuenta ${esc(cuenta)}</h3>
-    <div style="color:var(--gris);font-size:13.5px">${bloquear ? "Mientras esté bloqueada, el cliente no podrá transferir, retirar ni recibir dinero." : "El cliente podrá volver a operar con normalidad."} El cliente recibe un aviso y el cambio queda en la auditoría.</div>
+    <div style="color:var(--gris);font-size:13.5px">${bloquear ? "Mientras esté bloqueada, el cliente no podrá transferir ni retirar. Se desbloquea sola si el cliente recarga mínimo 50 USD (y su clave dinámica queda activa), o cuando administración la active." : "El cliente podrá volver a operar con normalidad."} El cliente recibe un aviso y el cambio queda en la auditoría.</div>
     <label>Motivo (interno)</label><textarea class="campo" id="ctaMotivo" rows="3" maxlength="300" placeholder="${bloquear ? "Ej.: reporte de posible fraude del 29/11" : "Ej.: identidad verificada por llamada"}"></textarea>
     ${pieModal(bloquear ? "Bloquear" : "Activar", bloquear ? "peligro" : "verde")}`);
   $("mCancelar").onclick = cerrarModal;
@@ -1276,7 +1323,7 @@ function pintarAjustes() {
 }
 
 // ---------- Condiciones de crédito (solo administración) ----------
-let productos = [], condiciones = [];
+let productos = [], condiciones = [], paisCondiciones = "Colombia";
 async function pintarCondiciones() {
   $("vistaCondiciones").innerHTML = '<div class="tarjeta"><div class="vacio">Cargando…</div></div>';
   try {
@@ -1289,14 +1336,16 @@ async function pintarCondiciones() {
     return;
   }
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
-  const vigente = (p) => condiciones.filter(c => c.producto_id === p.id && c.estado === "validado" && (!c.vigente_desde || c.vigente_desde <= hoy) && (!c.vigente_hasta || c.vigente_hasta >= hoy))
+  const dePais = (c) => (c.pais || "Colombia") === paisCondiciones;
+  const vigente = (p) => condiciones.filter(c => c.producto_id === p.id && dePais(c) && c.estado === "validado" && (!c.vigente_desde || c.vigente_desde <= hoy) && (!c.vigente_hasta || c.vigente_hasta >= hoy))
     .sort((a, b) => String(b.vigente_desde).localeCompare(String(a.vigente_desde)))[0];
   $("vistaCondiciones").innerHTML = `
-    <div class="aviso" style="margin:0 0 14px">Cada producto necesita condiciones validadas para aprobar créditos y para el simulador de la app: tasa, plazos y la tasa de usura vigente con su fecha y fuente (certificación de la Superintendencia Financiera). La usura registrada no puede tener más de 40 días al validar.</div>
+    <div class="aviso" style="margin:0 0 14px">Cada país tiene sus propias condiciones: tasa, plazos y el tope legal de interés vigente con su fecha y fuente (en Colombia, la usura que certifica la Superintendencia Financiera cada mes). Se usan para aprobar créditos y en el simulador de la app de los clientes de ese país. El tope registrado no puede tener más de 40 días al validar.</div>
+    <div class="herramientas"><select class="campo" id="paisCond">${PAISES.map(p => `<option ${p === paisCondiciones ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></div>
     <div class="tarjeta"><div class="cuerpo">
       ${productos.filter(p => p.tipo === "credito" || p.tipo === "pyme").map(p => {
         const v = vigente(p);
-        const borradores = condiciones.filter(c => c.producto_id === p.id && c.estado === "borrador");
+        const borradores = condiciones.filter(c => c.producto_id === p.id && dePais(c) && c.estado === "borrador");
         return `<div class="doc">
           <div class="info"><b>${esc(p.nombre)}</b>
             <span style="display:block">${v ? `Vigente: ${esc(v.tasa_ea)} % E.A. · ${esc(v.plazo_min_meses)}–${esc(v.plazo_max_meses)} meses · usura ${esc(v.tasa_usura_ea)} % (${esc(v.usura_fecha)}) · desde ${esc(v.vigente_desde)}` : "Sin condiciones validadas"}</span>
@@ -1307,6 +1356,7 @@ async function pintarCondiciones() {
         </div>`;
       }).join("")}
     </div></div>`;
+  $("paisCond").addEventListener("change", (e) => { paisCondiciones = e.target.value; pintarCondiciones(); });
   document.querySelectorAll("#vistaCondiciones [data-nuevacond]").forEach(b => b.addEventListener("click", () => nuevaCondicion(productos.find(p => String(p.id) === b.dataset.nuevacond))));
   document.querySelectorAll("#vistaCondiciones [data-validar]").forEach(b => b.addEventListener("click", () => conBloqueo(b, async () => {
     await pedir("POST", "/rest/v1/rpc/validar_config", { p_id: Number(b.dataset.validar) });
@@ -1316,22 +1366,22 @@ async function pintarCondiciones() {
 }
 function nuevaCondicion(p) {
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
-  abrirModal(`<h3>Condición · ${esc(p.nombre)}</h3>
+  abrirModal(`<h3>Condición · ${esc(p.nombre)} · ${esc(paisCondiciones)}</h3>
     <label>Tasa efectiva anual (% E.A.)</label><input class="campo" id="kTasa" type="number" step="0.01" min="0.01">
-    <label>Plazo mínimo (meses)</label><input class="campo" id="kMin" type="number" step="1" min="1">
-    <label>Plazo máximo (meses)</label><input class="campo" id="kMax" type="number" step="1" min="1">
+    <label>Plazo mínimo (meses)</label><input class="campo" id="kMin" type="number" step="1" min="1" value="6">
+    <label>Plazo máximo (meses)</label><input class="campo" id="kMax" type="number" step="1" min="1" value="72">
     <label>Seguro mensual (USD, opcional)</label><input class="campo" id="kSeguro" type="number" step="0.01" min="0" value="0">
     <label>Comisión mensual (USD, opcional)</label><input class="campo" id="kComision" type="number" step="0.01" min="0" value="0">
-    <label>Tasa de usura vigente (% E.A.)</label><input class="campo" id="kUsura" type="number" step="0.01" min="0.01">
+    <label>Tope legal de interés vigente en ${esc(paisCondiciones)} (% E.A.)</label><input class="campo" id="kUsura" type="number" step="0.01" min="0.01">
     <label>Fecha de la certificación de usura</label><input class="campo" id="kUsuraFecha" type="date" value="${hoy}">
-    <label>Fuente de la usura</label><input class="campo" id="kFuente" maxlength="200" value="Superintendencia Financiera de Colombia - certificación vigente">
+    <label>Fuente de la usura</label><input class="campo" id="kFuente" maxlength="200" value="${paisCondiciones === "Colombia" ? "Superintendencia Financiera de Colombia - certificación vigente" : "Autoridad financiera de " + esc(paisCondiciones) + " - norma vigente"}">
     <label>Vigente desde</label><input class="campo" id="kDesde" type="date" value="${hoy}">
     <div class="aviso">Se guarda como borrador. Luego toca Validar para que se use en aprobaciones y en el simulador.</div>
     ${pieModal("Guardar borrador")}`);
   alConfirmar(async () => {
     const num = (id) => $(id).value === "" ? null : Number($(id).value);
     await pedir("POST", "/rest/v1/config_financiera", {
-      producto_id: p.id, tasa_ea: num("kTasa"), plazo_min_meses: num("kMin"), plazo_max_meses: num("kMax"),
+      producto_id: p.id, pais: paisCondiciones, tasa_ea: num("kTasa"), plazo_min_meses: num("kMin"), plazo_max_meses: num("kMax"),
       seguro_mensual: num("kSeguro") || 0, comision_mensual: num("kComision") || 0, tasa_usura_ea: num("kUsura"),
       usura_fecha: $("kUsuraFecha").value || null, usura_fuente: $("kFuente").value.trim() || null, vigente_desde: $("kDesde").value || null
     }, { Prefer: "return=minimal" });
