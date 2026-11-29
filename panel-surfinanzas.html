@@ -335,6 +335,19 @@
 .contra .der{text-align:right}.contra .der span{font-weight:700}
 @media (max-width:600px){.tabla.tarjetas thead{display:none}.tabla.tarjetas,.tabla.tarjetas tbody{display:block}.tabla.tarjetas tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:13px 14px;border-bottom:1px solid var(--linea)}.tabla.tarjetas tr:last-child{border-bottom:0}.tabla.tarjetas td{padding:0;border:0;min-width:0!important}.tabla.tarjetas td:nth-child(even){text-align:right}.tabla.tarjetas td:nth-child(even) .persona{justify-content:flex-end}.tabla.tarjetas .progreso{margin-left:auto;max-width:140px}}
 @media (max-width:900px){nav.movil-inf.muchos{overflow-x:auto;justify-content:flex-start;scrollbar-width:none}nav.movil-inf.muchos button{flex:none;min-width:70px}}
+
+.paises{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.pais{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:10px 12px;cursor:pointer;font:inherit;color:var(--marino)}
+.pais b{font-size:13.5px}.pais small{font-size:11.5px;color:var(--gris)}
+.pais.activo{border-color:#1F6FEB;box-shadow:0 0 0 2px rgba(31,111,235,.18);background:#F3F8FF}
+.cond{border:1px solid var(--linea);border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#fff}
+.cond-cab{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.cond-cab b{color:var(--marino);font-size:14.5px}
+.cond-datos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.cond-datos div{background:#F5F8FC;border-radius:10px;padding:8px 10px}
+.cond-datos span{display:block;font-size:11px;color:var(--gris);font-weight:600}
+.cond-datos b{font-size:13.5px;color:var(--marino)}
+.cond-fuente{font-size:12px;color:var(--gris);margin-top:8px;line-height:1.45}
 </style>
 </head>
 <body>
@@ -1458,7 +1471,7 @@ async function pintarCartera() {
   try { cartera = await pedir("POST", "/rest/v1/rpc/cartera_creditos", {}) || []; carteraInstalada = true; }
   catch (e) {
     carteraInstalada = false;
-    caja.innerHTML = `<div class="tarjeta"><div class="vacio">${/cartera_creditos|function|schema cache/i.test(e.message) ? "Falta instalar el SQL de la versión 0.9.92 en Supabase." : esc(e.message)}</div></div>`;
+    caja.innerHTML = `<div class="tarjeta"><div class="vacio">${/Could not find the function|schema cache/i.test(e.message) ? "Falta correr en Supabase las partes 1 a 4 de la versión 0.9.92." : esc(e.message)}</div></div>`;
     return;
   }
   if (vista !== "cartera") return;
@@ -1602,7 +1615,7 @@ async function pintarClientes() {
   if (!clientesCtas.length) caja.innerHTML = '<div class="tarjeta"><div class="vacio">Cargando clientes y cuentas…</div></div>';
   try { clientesCtas = await pedir("POST", "/rest/v1/rpc/clientes_y_cuentas", {}) || []; }
   catch (e) {
-    caja.innerHTML = `<div class="tarjeta"><div class="vacio">${/clientes_y_cuentas|function|schema cache/i.test(e.message) ? "Falta instalar el SQL de la versión 0.9.92 en Supabase." : esc(e.message)}</div></div>`;
+    caja.innerHTML = `<div class="tarjeta"><div class="vacio">${/Could not find the function|schema cache/i.test(e.message) ? "Falta correr en Supabase el archivo parte5_clientes_y_cuentas.sql (versión 0.9.92)." : esc(e.message)}</div></div>`;
     return;
   }
   if (vista !== "clientes") return;
@@ -1795,69 +1808,118 @@ function editarAlertas() {
 
 // ---------- Condiciones de crédito (solo administración) ----------
 let productos = [], condiciones = [], paisCondiciones = "Colombia";
+const EN_7_DIAS = () => new Date(Date.now() + 7 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
 async function pintarCondiciones() {
-  $("vistaCondiciones").innerHTML = '<div class="tarjeta"><div class="vacio">Cargando…</div></div>';
+  if (!$("vistaCondiciones").innerHTML) $("vistaCondiciones").innerHTML = '<div class="tarjeta"><div class="vacio">Cargando…</div></div>';
   try {
     [productos, condiciones] = await Promise.all([
       pedir("GET", "/rest/v1/productos?select=id,nombre,tipo,activo&order=orden.asc"),
-      pedir("GET", "/rest/v1/config_financiera?select=*&order=id.desc&limit=200")
+      pedir("GET", "/rest/v1/config_financiera?select=*&order=id.desc&limit=2000")
     ]);
   } catch (e) {
     $("vistaCondiciones").innerHTML = `<div class="tarjeta"><div class="vacio">${esc(e.message)}</div></div>`;
     return;
   }
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
-  const dePais = (c) => (c.pais || "Colombia") === paisCondiciones;
-  const vigente = (p) => condiciones.filter(c => c.producto_id === p.id && dePais(c) && c.estado === "validado" && (!c.vigente_desde || c.vigente_desde <= hoy) && (!c.vigente_hasta || c.vigente_hasta >= hoy))
-    .sort((a, b) => String(b.vigente_desde).localeCompare(String(a.vigente_desde)))[0];
+  const en7 = EN_7_DIAS();
+  const limite = new Date(Date.now() - 10 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const prods = productos.filter(p => p.tipo === "credito" || p.tipo === "pyme");
+  const vigenteDe = (pais, p) => condiciones.filter(c => c.producto_id === p.id && (c.pais || "Colombia") === pais && c.estado === "validado"
+      && (!c.vigente_desde || c.vigente_desde <= hoy) && (!c.vigente_hasta || c.vigente_hasta >= hoy) && (!c.usura_vence || c.usura_vence >= limite))
+    .sort((a, b) => String(b.vigente_desde).localeCompare(String(a.vigente_desde)) || b.id - a.id)[0];
+  const resumenPais = (pais) => {
+    const vs = prods.map(p => vigenteDe(pais, p)).filter(Boolean);
+    const vence = vs.map(v => v.usura_vence).filter(Boolean).sort()[0] || null;
+    const estado = !vs.length ? "pendiente" : (vence && vence < hoy) ? "vencido" : (vence && vence <= en7) ? "porvencer" : vs.length < prods.length ? "parcial" : "activo";
+    return { activos: vs.length, vence, estado };
+  };
+  const res = PAISES.map(p => ({ pais: p, ...resumenPais(p) }));
+  const ETQ = { activo: ["Activo", "completa"], parcial: ["Parcial", "revision"], porvencer: ["Tope por vencer", "pendiente"], vencido: ["Tope vencido", "alerta"], pendiente: ["Sin condiciones", "sin"] };
+  const sel = res.find(r => r.pais === paisCondiciones) || res[0];
+  const kpis = [
+    { etq: "Países activos", valor: res.filter(r => r.activos).length + " de " + PAISES.length, pie: res.filter(r => r.estado === "parcial").length + " con productos pendientes", destacada: true },
+    { etq: "Topes por vencer", valor: res.filter(r => r.estado === "porvencer").length, pie: "En los próximos 7 días", color: "#E0A100" },
+    { etq: "Topes vencidos", valor: res.filter(r => r.estado === "vencido").length, pie: "Se pausan a los 10 días", color: "#C8312E" },
+    { etq: "Sin condiciones", valor: res.filter(r => !r.activos).length, pie: "Países sin crédito activo", color: "#A3B1C6" }
+  ];
   $("vistaCondiciones").innerHTML = `
-    <div class="aviso" style="margin:0 0 14px">Cada país tiene sus propias condiciones: tasa, plazos y el tope legal de interés vigente con su fecha y fuente (en Colombia, la usura que certifica la Superintendencia Financiera cada mes). Se usan para aprobar créditos y en el simulador de la app de los clientes de ese país. El tope registrado no puede tener más de 40 días al validar.</div>
-    <div class="herramientas"><select class="campo" id="paisCond">${PAISES.map(p => `<option ${p === paisCondiciones ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></div>
-    <div class="tarjeta"><div class="cuerpo">
-      ${productos.filter(p => p.tipo === "credito" || p.tipo === "pyme").map(p => {
-        const v = vigente(p);
-        const borradores = condiciones.filter(c => c.producto_id === p.id && dePais(c) && c.estado === "borrador");
-        return `<div class="doc">
-          <div class="info"><b>${esc(p.nombre)}</b>
-            <span style="display:block">${v ? `Vigente: ${esc(v.tasa_ea)} % E.A. · ${esc(v.plazo_min_meses)}–${esc(v.plazo_max_meses)} meses · usura ${esc(v.tasa_usura_ea)} % (${esc(v.usura_fecha)}) · desde ${esc(v.vigente_desde)}${v.monto_max ? " · máximo " + esc(dinero(v.monto_max, "USD")) : ""}` : "Sin condiciones validadas"}</span>
-            ${borradores.map(b => `<span style="display:block;color:var(--ambar)">Borrador: ${esc(b.tasa_ea)} % E.A. · ${esc(b.plazo_min_meses)}–${esc(b.plazo_max_meses)} meses <button class="boton verde" style="padding:4px 10px;margin-left:6px" data-validar="${b.id}">Validar</button></span>`).join("")}
-          </div>
-          <span class="chip ${v ? "completa" : "alerta"}">${v ? "Validada" : "Pendiente"}</span>
-          <div class="acciones"><button class="boton claro" data-nuevacond="${p.id}">Nueva condición</button></div>
+    <div class="kpis">${kpis.map(k => `<div class="tarjeta kpi ${k.destacada ? "destacada" : ""}" style="cursor:default">
+      <div class="etq">${k.color ? `<i style="background:${k.color}"></i>` : ""}${esc(k.etq)}</div>
+      <div class="valor num">${esc(k.valor)}</div><div class="pie">${esc(k.pie)}</div></div>`).join("")}</div>
+    <div class="aviso" style="margin:0 0 14px">Cada país tiene su tasa, plazos y el tope legal de interés con fecha, fuente y hasta cuándo rige. Regla: 26 % E.A., o 2 puntos por debajo del tope cuando el tope es menor. Donde no hay tope legal general se usa el tope interno de 24 %. Si un tope vence y no se actualiza en 10 días, ese país se pausa solo. El abogado debe revisar estas condiciones.</div>
+    <div class="paises">${res.map(r => `<button class="pais ${r.pais === sel.pais ? "activo" : ""}" data-pais="${esc(r.pais)}">
+        <b>${esc(r.pais)}</b><span class="chip ${ETQ[r.estado][1]}">${esc(ETQ[r.estado][0])}</span>
+        <small>${r.activos} de ${prods.length} productos${r.vence ? " · tope hasta " + esc(fechaCortaIso(r.vence)) : ""}</small></button>`).join("")}</div>
+    <div class="tarjeta" style="margin-top:14px"><div class="cab"><h3>${esc(sel.pais)}</h3><span>${sel.activos} de ${prods.length} productos activos</span></div><div class="cuerpo">
+      ${prods.map(p => {
+        const v = vigenteDe(sel.pais, p);
+        const borradores = condiciones.filter(c => c.producto_id === p.id && (c.pais || "Colombia") === sel.pais && c.estado === "borrador").slice(0, 2);
+        const vencido = v && v.usura_vence && v.usura_vence < hoy;
+        const pronto = v && v.usura_vence && !vencido && v.usura_vence <= en7;
+        return `<div class="cond">
+          <div class="cond-cab"><b>${esc(p.nombre)}</b><span class="chip ${v ? (vencido ? "alerta" : pronto ? "pendiente" : "completa") : "sin"}">${v ? (vencido ? "Tope vencido" : pronto ? "Tope por vencer" : "Activa") : "Pendiente"}</span></div>
+          ${v ? `<div class="cond-datos">
+              <div><span>Tasa</span><b>${esc(Number(v.tasa_ea).toLocaleString("es-CO"))} % E.A.</b></div>
+              <div><span>Tope legal</span><b>${esc(Number(v.tasa_usura_ea).toLocaleString("es-CO"))} %</b></div>
+              <div><span>Plazos</span><b>${esc(v.plazo_min_meses)}–${esc(v.plazo_max_meses)} meses</b></div>
+              <div><span>Tope rige hasta</span><b>${v.usura_vence ? esc(fechaCortaIso(v.usura_vence)) : "—"}</b></div>
+              ${v.monto_max ? `<div><span>Monto máximo</span><b>${esc(dinero(v.monto_max, "USD"))}</b></div>` : ""}
+            </div><div class="cond-fuente">Fuente: ${esc(v.usura_fuente || "—")} · fecha ${esc(v.usura_fecha || "—")}</div>`
+          : `<div class="cond-fuente">Sin condición activa. ${sel.pais === "El Salvador" || sel.pais === "Uruguay" ? "No se encontró un tope legal verificado y vigente para este producto: regístralo con su fuente cuando el abogado lo confirme." : "Registra la tasa y el tope legal con su fuente."}</div>`}
+          ${borradores.map(b => `<div class="cond-fuente" style="color:var(--ambar)">Borrador: ${esc(b.tasa_ea)} % E.A. · tope ${esc(b.tasa_usura_ea)} % <button class="boton verde" style="padding:4px 10px;margin-left:6px" data-validar="${b.id}">Validar</button></div>`).join("")}
+          <div class="acciones" style="margin-top:8px"><button class="boton claro" data-nuevacond="${p.id}">${v ? "Actualizar tope o tasa" : "Nueva condición"}</button></div>
         </div>`;
       }).join("")}
+      ${sel.activos ? `<div class="acciones" style="margin-top:12px"><button class="boton peligro" id="pausarPais">Pausar ${esc(sel.pais)}</button></div>` : ""}
     </div></div>
     <div id="cajaAlertas"></div>`;
   tarjetaAlertas().then(h => { if ($("cajaAlertas")) { $("cajaAlertas").innerHTML = h; if ($("editarAlertas")) $("editarAlertas").addEventListener("click", editarAlertas); } });
-  $("paisCond").addEventListener("change", (e) => { paisCondiciones = e.target.value; pintarCondiciones(); });
-  document.querySelectorAll("#vistaCondiciones [data-nuevacond]").forEach(b => b.addEventListener("click", () => nuevaCondicion(productos.find(p => String(p.id) === b.dataset.nuevacond))));
+  document.querySelectorAll("#vistaCondiciones [data-pais]").forEach(b => b.addEventListener("click", () => { paisCondiciones = b.dataset.pais; pintarCondiciones(); }));
+  document.querySelectorAll("#vistaCondiciones [data-nuevacond]").forEach(b => b.addEventListener("click", () => nuevaCondicion(productos.find(p => String(p.id) === b.dataset.nuevacond), vigenteDe(sel.pais, productos.find(p => String(p.id) === b.dataset.nuevacond)))));
   document.querySelectorAll("#vistaCondiciones [data-validar]").forEach(b => b.addEventListener("click", () => conBloqueo(b, async () => {
     await pedir("POST", "/rest/v1/rpc/validar_config", { p_id: Number(b.dataset.validar) });
     avisar("Condición validada");
     await pintarCondiciones();
   })));
+  if ($("pausarPais")) $("pausarPais").addEventListener("click", () => {
+    abrirModal(`<h3>Pausar ${esc(sel.pais)}</h3><div style="color:var(--gris);font-size:13.5px">Las ${sel.activos} condiciones de ${esc(sel.pais)} vuelven a borrador. Mientras tanto no se pueden aprobar créditos de clientes de ese país y el simulador de la app no les muestra tasas. Para reactivarlas, valídalas de nuevo con el tope vigente.</div>${pieModal("Pausar país", "peligro")}`);
+    alConfirmar(async () => {
+      const n = await pedir("POST", "/rest/v1/rpc/pausar_pais", { p_pais: sel.pais });
+      avisar(`${sel.pais} pausado · ${n} condiciones en borrador`);
+      await pintarCondiciones();
+    });
+  });
 }
-function nuevaCondicion(p) {
+function nuevaCondicion(p, actual) {
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const a = actual || {};
   abrirModal(`<h3>Condición · ${esc(p.nombre)} · ${esc(paisCondiciones)}</h3>
-    <label>Tasa efectiva anual (% E.A.)</label><input class="campo" id="kTasa" type="number" step="0.01" min="0.01">
-    <label>Plazo mínimo (meses)</label><input class="campo" id="kMin" type="number" step="1" min="1" value="6">
-    <label>Plazo máximo (meses)</label><input class="campo" id="kMax" type="number" step="1" min="1" value="72">
-    <label>Monto máximo por crédito (USD, opcional)</label><input class="campo" id="kMontoMax" type="number" step="1" min="1" placeholder="Vacío = sin máximo propio (tope general $ 1.000.000)">
-    <label>Seguro mensual (USD, opcional)</label><input class="campo" id="kSeguro" type="number" step="0.01" min="0" value="0">
-    <label>Comisión mensual (USD, opcional)</label><input class="campo" id="kComision" type="number" step="0.01" min="0" value="0">
-    <label>Tope legal de interés vigente en ${esc(paisCondiciones)} (% E.A.)</label><input class="campo" id="kUsura" type="number" step="0.01" min="0.01">
-    <label>Fecha de la certificación de usura</label><input class="campo" id="kUsuraFecha" type="date" value="${hoy}">
-    <label>Fuente de la usura</label><input class="campo" id="kFuente" maxlength="200" value="${paisCondiciones === "Colombia" ? "Superintendencia Financiera de Colombia - certificación vigente" : "Autoridad financiera de " + esc(paisCondiciones) + " - norma vigente"}">
+    <label>Tope legal de interés vigente en ${esc(paisCondiciones)} (% E.A.)</label><input class="campo" id="kUsura" type="number" step="0.01" min="0.01" value="${esc(a.tasa_usura_ea || "")}">
+    <label>Tasa efectiva anual (% E.A.)</label><input class="campo" id="kTasa" type="number" step="0.01" min="0.01" value="${esc(a.tasa_ea || "")}">
+    <div class="sec" id="kSugerida" style="margin-top:4px"></div>
+    <label>Plazo mínimo (meses)</label><input class="campo" id="kMin" type="number" step="1" min="1" value="${esc(a.plazo_min_meses || 6)}">
+    <label>Plazo máximo (meses)</label><input class="campo" id="kMax" type="number" step="1" min="1" value="${esc(a.plazo_max_meses || 72)}">
+    <label>Monto máximo por crédito (USD, opcional)</label><input class="campo" id="kMontoMax" type="number" step="1" min="1" value="${esc(a.monto_max || "")}" placeholder="Vacío = sin máximo propio (tope general $ 1.000.000)">
+    <label>Seguro mensual (USD, opcional)</label><input class="campo" id="kSeguro" type="number" step="0.01" min="0" value="${esc(a.seguro_mensual || 0)}">
+    <label>Comisión mensual (USD, opcional)</label><input class="campo" id="kComision" type="number" step="0.01" min="0" value="${esc(a.comision_mensual || 0)}">
+    <label>Fecha de publicación del tope</label><input class="campo" id="kUsuraFecha" type="date" value="${hoy}">
+    <label>El tope rige hasta</label><input class="campo" id="kUsuraVence" type="date" value="">
+    <label>Fuente del tope</label><input class="campo" id="kFuente" maxlength="200" value="${esc(a.usura_fuente || (paisCondiciones === "Colombia" ? "Superintendencia Financiera de Colombia - certificación vigente" : "Autoridad financiera de " + paisCondiciones + " - norma vigente"))}">
     <label>Vigente desde</label><input class="campo" id="kDesde" type="date" value="${hoy}">
     <div class="aviso">Se guarda como borrador. Luego toca Validar para que se use en aprobaciones y en el simulador.</div>
     ${pieModal("Guardar borrador")}`);
+  const sugerir = () => {
+    const tope = Number($("kUsura").value);
+    $("kSugerida").textContent = tope ? `Sugerida por la regla: ${(tope >= 28 ? 26 : Math.max(tope - 2, 0.01)).toFixed(2).replace(".", ",")} % E.A.` : "";
+  };
+  $("kUsura").addEventListener("input", sugerir); sugerir();
   alConfirmar(async () => {
     const num = (id) => $(id).value === "" ? null : Number($(id).value);
+    if (num("kTasa") > num("kUsura")) throw new Error("La tasa no puede superar el tope legal.");
     await pedir("POST", "/rest/v1/config_financiera", {
       producto_id: p.id, pais: paisCondiciones, tasa_ea: num("kTasa"), plazo_min_meses: num("kMin"), plazo_max_meses: num("kMax"),
       seguro_mensual: num("kSeguro") || 0, monto_max: num("kMontoMax"), comision_mensual: num("kComision") || 0, tasa_usura_ea: num("kUsura"),
-      usura_fecha: $("kUsuraFecha").value || null, usura_fuente: $("kFuente").value.trim() || null, vigente_desde: $("kDesde").value || null
+      usura_fecha: $("kUsuraFecha").value || null, usura_vence: $("kUsuraVence").value || null, usura_fuente: $("kFuente").value.trim() || null, vigente_desde: $("kDesde").value || null
     }, { Prefer: "return=minimal" });
     avisar("Borrador guardado. Ahora tócalo en Validar.");
     if (vista === "condiciones") await pintarCondiciones();
