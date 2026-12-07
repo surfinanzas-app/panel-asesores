@@ -348,6 +348,35 @@
 .cond-datos span{display:block;font-size:11px;color:var(--gris);font-weight:600}
 .cond-datos b{font-size:13.5px;color:var(--marino)}
 .cond-fuente{font-size:12px;color:var(--gris);margin-top:8px;line-height:1.45}
+
+  /* Chat del equipo (0.9.95) */
+  .chatCaja { background:#fff; border:1px solid var(--linea); border-radius:16px; display:flex; flex-direction:column; height:calc(100vh - 210px); min-height:420px; overflow:hidden; }
+  .chatFiltros { display:flex; gap:8px; padding:12px 14px; border-bottom:1px solid var(--linea); flex-wrap:wrap; align-items:center; }
+  .chatFiltros button { border:1px solid var(--linea); background:#fff; border-radius:999px; padding:6px 12px; font:inherit; font-size:13px; font-weight:600; color:var(--tinta); cursor:pointer; }
+  .chatFiltros button.activo { background:var(--marino); border-color:var(--marino); color:#fff; }
+  .chatFiltros span { margin-left:auto; color:var(--gris); font-size:12px; }
+  .chatLista { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; background:#F6FAF8; }
+  .chatLista.corta { max-height:340px; min-height:120px; border:1px solid var(--linea); border-radius:12px; }
+  .msj { max-width:78%; background:#fff; border:1px solid var(--linea); border-radius:14px 14px 14px 4px; padding:9px 12px; font-size:13.5px; box-shadow:0 2px 6px -4px rgba(10,40,34,.25); }
+  .msj.mio { align-self:flex-end; background:#E5F5EE; border-color:#CBE9DC; border-radius:14px 14px 4px 14px; }
+  .msj.nota { align-self:center; max-width:92%; background:#FFFBEB; border-color:#F4E3A3; border-radius:12px; }
+  .msj.paraMi { border:2px solid var(--azul); }
+  .msj .quien { font-size:11.5px; font-weight:700; color:var(--azul); margin-bottom:3px; }
+  .msj .quien small { color:var(--gris); font-weight:600; margin-left:6px; }
+  .msj .txt { white-space:pre-wrap; word-break:break-word; color:var(--tinta); }
+  .msj .tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+  .tag { display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--grisSuave); color:var(--tinta); border:0; font-family:inherit; }
+  button.tag { cursor:pointer; }
+  .tag.sol { background:#E4F4EE; color:var(--marino); }
+  .tag.cta { background:#EEF1F7; color:#3B4B6B; }
+  .tag.para { background:var(--ambarSuave); color:var(--ambar); }
+  .tag.para.yo { background:var(--azul); color:#fff; }
+  .chatRedactar { border-top:1px solid var(--linea); padding:12px 14px; display:grid; gap:8px; background:#fff; }
+  .chatRedactar .fila { display:flex; gap:8px; flex-wrap:wrap; }
+  .chatRedactar .fila > * { flex:1 1 140px; min-width:0; }
+  .chatRedactar textarea { width:100%; min-height:62px; resize:vertical; }
+  .chatVacio { color:var(--gris); font-size:13px; text-align:center; margin:auto; padding:20px; }
+  @media (max-width: 760px) { .chatCaja { height:calc(100vh - 230px); } .msj { max-width:92%; } }
 </style>
 </head>
 <body>
@@ -419,6 +448,7 @@
       <div id="vistaCondiciones" class="oculto"></div>
       <div id="vistaCartera" class="oculto"></div>
       <div id="vistaClientes" class="oculto"></div>
+      <div id="vistaChat" class="oculto"></div>
       <div class="legal">Sur Finanzas · Información confidencial. No la compartas fuera de la empresa. Registrar o revisar una solicitud no implica su aprobación.</div>
     </main>
   </div>
@@ -454,6 +484,7 @@ const ICONOS = {
   condiciones: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>',
   ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>',
   cartera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="13" rx="2.5"/><path d="M2.5 10.5h19M7 15h3"/><path d="M6 6V4.5h12V6"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg>',
   clientes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c.9-3.7 3.9-5.6 7.5-5.6s6.6 1.9 7.5 5.6"/><path d="M18.5 4.5v4M16.5 6.5h4"/></svg>',
   buscar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'
 };
@@ -569,7 +600,7 @@ function guardarSesion(d) {
   sessionStorage.setItem("sf_panel", JSON.stringify(sesion)); // se borra al cerrar la pestaña
 }
 function cerrarLocal() {
-  sesion = null; yo = null; solicitudes = []; asesores = []; abiertaId = null;
+  sesion = null; yo = null; solicitudes = []; asesores = []; abiertaId = null; equipoChat = []; chatSinLeer = { total: 0, para_mi: 0 }; if ($("vistaChat")) { $("vistaChat").innerHTML = ""; delete $("vistaChat").dataset.listo; }
   sessionStorage.removeItem("sf_panel");
   cerrarDetalle(); cerrarModal();
   $("panel").classList.add("oculto");
@@ -611,10 +642,12 @@ async function entrar() {
   $("rolUsuario").textContent = rolTexto;
   $("rolMovil").textContent = yo.nombre + " · " + rolTexto;
   $("avatar").textContent = iniciales(yo.nombre);
+  await cargarEquipoChat();
   pintarMenu();
   $("ingreso").classList.add("oculto");
   $("panel").classList.remove("oculto");
   await cargarTodo();
+  revisarChat();
 }
 async function salir() {
   try { await pedir("POST", "/auth/v1/logout", {}); } catch (_) { }
@@ -626,7 +659,8 @@ document.querySelectorAll("[data-salir]").forEach(b => b.addEventListener("click
 function opcionesMenu() {
   const o = [
     { id: "resumen", texto: "Resumen" },
-    { id: "solicitudes", texto: esAdmin() ? "Solicitudes" : "Mis solicitudes", cuenta: () => solicitudes.filter(activa).length }
+    { id: "solicitudes", texto: esAdmin() ? "Solicitudes" : "Mis solicitudes", cuenta: () => solicitudes.filter(activa).length },
+    { id: "chat", texto: "Chat del equipo", cuenta: (chatSinLeer.total || 0) > 0 ? () => chatSinLeer.total : null }
   ];
   o.push({ id: "cartera", texto: "Cartera" });
   o.push({ id: "clientes", texto: "Clientes y cuentas" });
@@ -638,7 +672,7 @@ function opcionesMenu() {
 function pintarMenu() {
   const o = opcionesMenu();
   $("menu").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto)}${x.cuenta ? `<span class="cuenta num">${x.cuenta()}</span>` : ""}</button>`).join("");
-  $("menuMovil").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto.replace("Mis ", "").replace(" de saldo", "").replace(" y cuentas", ""))}</button>`).join("");
+  $("menuMovil").innerHTML = o.map(x => `<button data-vista="${x.id}" class="${vista === x.id ? "activa" : ""}">${ICONOS[x.id]}${esc(x.texto.replace("Mis ", "").replace(" de saldo", "").replace(" y cuentas", "").replace(" del equipo", ""))}</button>`).join("");
   $("menuMovil").classList.toggle("cinco", o.length > 4);
   $("menuMovil").classList.toggle("muchos", o.length > 5);
   document.querySelectorAll("[data-vista]").forEach(b => b.addEventListener("click", () => irA(b.dataset.vista)));
@@ -647,8 +681,8 @@ function irA(v, filtroNuevo) {
   vista = v;
   if (filtroNuevo) filtro = filtroNuevo;
   if (v === "condiciones") $("vistaCondiciones").innerHTML = "";
-  ["Resumen", "Solicitudes", "Equipo", "Ajustes", "Condiciones", "Cartera", "Clientes"].forEach(n => $("vista" + n).classList.toggle("oculto", n.toLowerCase() !== v));
-  const titulos = { resumen: "Resumen", solicitudes: esAdmin() ? "Solicitudes" : "Mis solicitudes", equipo: "Equipo", ajustes: "Ajustes de saldo", condiciones: "Condiciones de crédito", cartera: "Cartera de créditos", clientes: "Clientes y cuentas" };
+  ["Resumen", "Solicitudes", "Equipo", "Ajustes", "Condiciones", "Cartera", "Clientes", "Chat"].forEach(n => $("vista" + n).classList.toggle("oculto", n.toLowerCase() !== v));
+  const titulos = { resumen: "Resumen", solicitudes: esAdmin() ? "Solicitudes" : "Mis solicitudes", equipo: "Equipo", ajustes: "Ajustes de saldo", condiciones: "Condiciones de crédito", cartera: "Cartera de créditos", clientes: "Clientes y cuentas", chat: "Chat del equipo" };
   $("tituloVista").textContent = titulos[v];
   pintarMenu();
   pintarVista();
@@ -716,6 +750,104 @@ async function cargarTodo(silencioso) {
 }
 $("btnActualizar").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => cargarTodo()));
 // Actualización automática cada 2 minutos (no toca el detalle abierto para no borrar lo que escribes)
+
+// ---------- Chat del equipo (0.9.95) ----------
+let equipoChat = [], chatSinLeer = { total: 0, para_mi: 0 }, chatFiltro = "todos", chatInstalado = true;
+async function cargarEquipoChat() {
+  try { equipoChat = await pedir("POST", "/rest/v1/rpc/personal_equipo", {}) || []; chatInstalado = true; }
+  catch (e) { equipoChat = []; if (/personal_equipo|schema cache|does not exist/i.test(e.message)) chatInstalado = false; }
+}
+function opcionesPara() {
+  return '<option value="">Remitir a: nadie en especial</option>' +
+    equipoChat.filter(p => !yo || p.id !== yo.id).map(p => `<option value="${esc(p.id)}">Remitir a: ${esc(p.nombre)} (${p.rol === "administrador" ? "Administración" : "Asesor"})</option>`).join("");
+}
+function marcarPlanoPara(id) { if ($(id) && !equipoChat.length) $(id).innerHTML = opcionesPara(); }
+function htmlMensaje(m, enFicha) {
+  const clase = m.origen === "nota" ? "nota" : (m.es_mio ? "mio" : "");
+  const rol = m.autor_rol === "administrador" ? "Administración" : m.autor_rol === "asesor" ? "Asesor" : "Automático";
+  const tags = [];
+  if (m.solicitud && !enFicha) tags.push(`<button class="tag sol" data-chatsol="${m.solicitud_id}">${esc(m.solicitud)}</button>`);
+  if (m.cuenta) tags.push(`<span class="tag cta">${esc(m.cuenta)}</span>`);
+  if (m.cliente && !enFicha) tags.push(`<span class="tag">${esc(m.cliente)}</span>`);
+  if (m.para) tags.push(`<span class="tag para ${m.para_mi ? "yo" : ""}">${m.para_mi ? "Para ti" : "Para " + esc(m.para)}</span>`);
+  return `<div class="msj ${clase} ${m.para_mi ? "paraMi" : ""}">
+    <div class="quien">${esc(m.es_mio ? "Tú" : m.autor)}<small>${esc(rol)} · ${esc(fecha(m.creado_en))}${m.origen === "nota" ? " · nota" : ""}</small></div>
+    <div class="txt">${esc(m.texto)}</div>
+    ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
+  </div>`;
+}
+async function pintarChat() {
+  const caja = $("vistaChat");
+  if (!caja.dataset.listo) {
+    if (!equipoChat.length) await cargarEquipoChat();
+    caja.innerHTML = `<div class="chatCaja">
+      <div class="chatFiltros">
+        <button data-chatf="todos" class="activo">Todos</button>
+        <button data-chatf="para_mi">Remitidos a mí</button>
+        <span id="chatEstado">Grupo de administración y asesores</span>
+      </div>
+      <div class="chatLista" id="chatLista"><div class="chatVacio">Cargando…</div></div>
+      <div class="chatRedactar">
+        <textarea class="campo" id="chatTexto" maxlength="2000" placeholder="Escribe al equipo. Puedes etiquetar una solicitud o cuenta y remitirlo a alguien."></textarea>
+        <div class="fila">
+          <input class="campo" id="chatSol" maxlength="20" placeholder="Solicitud (ej. SOL-034)">
+          <input class="campo" id="chatCta" maxlength="20" placeholder="Cuenta (ej. SF-12345678)">
+          <select class="campo" id="chatPara">${opcionesPara()}</select>
+          <button class="boton verde" id="chatEnviar">Enviar</button>
+        </div>
+      </div>
+    </div>`;
+    caja.dataset.listo = "1";
+    caja.querySelectorAll("[data-chatf]").forEach(b => b.addEventListener("click", () => {
+      chatFiltro = b.dataset.chatf;
+      caja.querySelectorAll("[data-chatf]").forEach(x => x.classList.toggle("activo", x === b));
+      cargarChat(true);
+    }));
+    $("chatEnviar").addEventListener("click", (e) => conBloqueo(e.currentTarget, enviarChat));
+    $("chatTexto").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("chatEnviar").click(); } });
+  }
+  await cargarChat(true);
+}
+async function cargarChat(alFinal) {
+  const lista = $("chatLista");
+  if (!lista) return;
+  try {
+    const msjs = await pedir("POST", "/rest/v1/rpc/mensajes_equipo", { p_solicitud: null, p_solo_para_mi: chatFiltro === "para_mi", p_limite: 200 }) || [];
+    const abajo = alFinal || lista.scrollTop + lista.clientHeight >= lista.scrollHeight - 40;
+    lista.innerHTML = msjs.length ? msjs.map(m => htmlMensaje(m, false)).join("") : `<div class="chatVacio">${chatFiltro === "para_mi" ? "No tienes mensajes remitidos." : "Aún no hay mensajes. Escribe el primero."}</div>`;
+    lista.querySelectorAll("[data-chatsol]").forEach(b => b.addEventListener("click", () => {
+      const id = Number(b.dataset.chatsol);
+      if (solicitudes.some(x => x.id === id)) abrirDetalle(id); else avisar("Esa solicitud no está asignada a ti", true);
+    }));
+    if (abajo) lista.scrollTop = lista.scrollHeight;
+    await pedir("POST", "/rest/v1/rpc/marcar_chat_leido", {});
+    chatSinLeer = { total: 0, para_mi: 0 };
+    pintarMenu();
+  } catch (e) {
+    lista.innerHTML = `<div class="chatVacio">${/mensajes_equipo|schema cache|does not exist/i.test(e.message) ? "El chat aún no está instalado. Corre parte1_chat_equipo.sql en Supabase." : esc(e.message)}</div>`;
+  }
+}
+async function enviarChat() {
+  const t = $("chatTexto").value.trim();
+  if (!t) { avisar("Escribe el mensaje", true); return; }
+  await pedir("POST", "/rest/v1/rpc/enviar_mensaje_equipo", {
+    p_texto: t, p_solicitud: $("chatSol").value.trim() || null, p_cuenta: $("chatCta").value.trim() || null, p_para: $("chatPara").value || null
+  });
+  $("chatTexto").value = ""; $("chatSol").value = ""; $("chatCta").value = ""; $("chatPara").value = "";
+  await cargarChat(true);
+}
+async function revisarChat() {
+  if (!yo || !chatInstalado) return;
+  try {
+    const r = await pedir("POST", "/rest/v1/rpc/chat_sin_leer", {});
+    const antes = chatSinLeer.para_mi || 0;
+    chatSinLeer = r || { total: 0, para_mi: 0 };
+    if (vista === "chat" && document.visibilityState === "visible") { await cargarChat(false); return; }
+    pintarMenu();
+    if ((chatSinLeer.para_mi || 0) > antes) avisar("Tienes un mensaje nuevo remitido a ti en el chat del equipo");
+  } catch (e) { if (/chat_sin_leer|schema cache|does not exist/i.test(e.message)) chatInstalado = false; }
+}
+setInterval(() => { if (yo && document.visibilityState === "visible") revisarChat(); }, 20000);
 setInterval(() => { if (yo && document.visibilityState === "visible") cargarTodo(true); }, 120000);
 setInterval(() => { if (yo) pintarSaludo(); }, 30000);
 
@@ -727,6 +859,7 @@ function pintarVista() {
   else if (vista === "condiciones") { if (!$("vistaCondiciones").innerHTML) pintarCondiciones(); }
   else if (vista === "cartera") pintarCartera();
   else if (vista === "clientes") pintarClientes();
+  else if (vista === "chat") pintarChat();
 }
 
 // ---------- Resumen ----------
@@ -1040,9 +1173,12 @@ function abrirDetalle(id) {
             <div class="redactar"><textarea class="campo" id="nuevoMensaje" maxlength="2000" placeholder="Escribe un mensaje para el cliente"></textarea><button class="boton verde" id="btnMensaje">Enviar</button></div>` : ""}
         </div>
 
-        <div class="bloque"><h4>Notas internas <small>El cliente no las ve</small></h4>
-          <div id="notas"><div class="sec">Cargando…</div></div>
-          ${puede ? `<div class="redactar"><textarea class="campo" id="nuevaNota" maxlength="2000" placeholder="Nota para el equipo"></textarea><button class="boton claro" id="btnNota">Guardar</button></div>` : ""}
+        <div class="bloque"><h4>Chat del equipo sobre esta solicitud <small>El cliente no lo ve</small></h4>
+          <div id="notas" class="chatLista corta"><div class="chatVacio">Cargando…</div></div>
+          <div class="chatRedactar" style="border:0;padding:10px 0 0">
+            <textarea class="campo" id="nuevaNota" maxlength="2000" placeholder="Mensaje para el equipo sobre ${esc(s.id_solicitud)}"></textarea>
+            <div class="fila"><select class="campo" id="paraNota">${opcionesPara()}</select><button class="boton verde" id="btnNota">Enviar al chat</button></div>
+          </div>
         </div>
 
         <div class="bloque"><h4>Historial</h4><div class="tiempo" id="historial"><div>Cargando…</div></div></div>
@@ -1058,6 +1194,7 @@ function abrirDetalle(id) {
   }));
   if ($("btnMensaje")) $("btnMensaje").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => enviarMensaje(s)));
   if ($("btnNota")) $("btnNota").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => guardarNota(s)));
+  marcarPlanoPara("paraNota");
   cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede); cargarCuentasCliente(s, puede); cargarPreevaluacion(s); cargarPlanResumen(s); cargarLaboralCliente(s, puede);
   document.querySelectorAll("#bloqueCredito [data-credito]").forEach(b => b.addEventListener("click", () => accionCredito(b.dataset.credito, s, b)));
 }
@@ -1264,7 +1401,7 @@ async function cargarCuentasCliente(s, puede, silencioso) {
 function cambiarEstadoCuenta(cuenta, estado, s, puede) {
   const bloquear = estado === "Bloqueada";
   abrirModal(`<h3>${bloquear ? "Bloquear" : "Activar"} la cuenta ${esc(cuenta)}</h3>
-    <div style="color:var(--gris);font-size:13.5px">${bloquear ? "Mientras esté bloqueada, el cliente no podrá transferir ni retirar. Se desbloquea sola si el cliente recarga mínimo 50 USD (y su clave dinámica queda activa), o cuando administración la active." : "El cliente podrá volver a operar con normalidad."} El cliente recibe un aviso y el cambio queda en la auditoría.</div>
+    <div style="color:var(--gris);font-size:13.5px">${bloquear ? "Mientras esté bloqueada, el cliente no podrá transferir ni retirar. Se desbloquea sola si el cliente hace una recarga igual o mayor al 1,5 % de su saldo, mínimo 50 USD (el dinero queda en su cuenta y su clave dinámica se activa), o cuando administración la active." : "El cliente podrá volver a operar con normalidad."} El cliente recibe un aviso y el cambio queda en la auditoría.</div>
     <label>Motivo (interno)</label><textarea class="campo" id="ctaMotivo" rows="3" maxlength="300" placeholder="${bloquear ? "Ej.: reporte de posible fraude del 29/11" : "Ej.: identidad verificada por llamada"}"></textarea>
     ${pieModal(bloquear ? "Bloquear" : "Activar", bloquear ? "peligro" : "verde")}`);
   $("mCancelar").onclick = cerrarModal;
@@ -1802,7 +1939,7 @@ async function abrirCuenta(c) {
   if ($("ctaEstado")) $("ctaEstado").onclick = () => {
     const bloquear = c.estado !== "Bloqueada";
     abrirModal(`<h3>${bloquear ? "Bloquear" : "Activar"} la cuenta ${esc(c.cuenta)}</h3>
-      <div style="color:var(--gris);font-size:13.5px">${bloquear ? "Mientras esté bloqueada, el cliente no podrá transferir ni retirar. Se desbloquea sola si recarga mínimo 50 USD, o cuando administración la active." : "El cliente podrá volver a operar con normalidad."} El cliente recibe un aviso y el cambio queda en la auditoría.</div>
+      <div style="color:var(--gris);font-size:13.5px">${bloquear ? "Mientras esté bloqueada, el cliente no podrá transferir ni retirar. Se desbloquea sola si recarga el 1,5 % de su saldo (mínimo 50 USD; el dinero queda en su cuenta), o cuando administración la active." : "El cliente podrá volver a operar con normalidad."} El cliente recibe un aviso y el cambio queda en la auditoría.</div>
       <label>Motivo (interno)</label><textarea class="campo" id="ctaMotivo" rows="3" maxlength="300"></textarea>
       ${pieModal(bloquear ? "Bloquear" : "Activar", bloquear ? "peligro" : "verde")}`);
     alConfirmar(async () => {
@@ -2006,13 +2143,11 @@ async function cargarMensajes(s) {
 }
 async function cargarNotas(s) {
   try {
-    const n = await pedir("GET", `/rest/v1/notas_internas?select=texto,creado_en,autor:perfiles(nombre)&solicitud_id=eq.${s.id}&order=creado_en.asc`);
-    if (abiertaId !== s.id) return;
-    $("notas").innerHTML = n.length ? n.map(x => {
-      const t = String(x.texto || "").replace(/^Cierre: (\w+)$/, (m, k) => "Cierre: " + (MOTIVOS[k] || k));
-      return `<div class="nota">${esc(t)}<small>${esc(x.autor ? x.autor.nombre : "")} · ${esc(fecha(x.creado_en))}</small></div>`;
-    }).join("") : '<div style="color:var(--gris);font-size:13px">Sin notas.</div>';
-  } catch (e) { if ($("notas")) $("notas").textContent = e.message; }
+    const lista = await pedir("POST", "/rest/v1/rpc/mensajes_equipo", { p_solicitud: s.id, p_solo_para_mi: false, p_limite: 200 }) || [];
+    if (!$("notas")) return;
+    $("notas").innerHTML = lista.length ? lista.map(m => htmlMensaje(m, true)).join("") : '<div class="chatVacio">Aún no hay mensajes del equipo sobre esta solicitud.</div>';
+    $("notas").scrollTop = $("notas").scrollHeight;
+  } catch (e) { if ($("notas")) $("notas").innerHTML = `<div class="chatVacio">${/mensajes_equipo|schema cache|does not exist/i.test(e.message) ? "Falta instalar parte1_chat_equipo.sql en Supabase." : esc(e.message)}</div>`; }
 }
 async function cargarHistorial(s) {
   try {
@@ -2228,11 +2363,12 @@ async function enviarMensaje(s) {
 }
 async function guardarNota(s) {
   const t = $("nuevaNota").value.trim();
-  if (!t) return;
-  await pedir("POST", "/rest/v1/notas_internas", { solicitud_id: s.id, texto: t }, { Prefer: "return=minimal" });
+  if (!t) { avisar("Escribe el mensaje", true); return; }
+  await pedir("POST", "/rest/v1/rpc/enviar_mensaje_equipo", { p_texto: t, p_solicitud: s.id_solicitud, p_cuenta: null, p_para: $("paraNota").value || null });
   $("nuevaNota").value = "";
-  avisar("Nota guardada");
+  avisar("Mensaje enviado al chat del equipo");
   await cargarNotas(s);
+  revisarChat();
 }
 
 // ---------- Ventanas de acción ----------
