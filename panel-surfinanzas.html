@@ -1158,6 +1158,7 @@ function abrirDetalle(id) {
 
         <div class="bloque"><h4>Cuenta Sur Finanzas del cliente</h4><div id="cuentasCliente"><div class="sec">Cargando…</div></div></div>
         <div class="bloque"><h4>Laboral y empresa del cliente</h4><div id="laboralCliente"><div class="sec">Cargando…</div></div></div>
+        <div class="bloque"><h4>Verificación de país</h4><div id="verifPais"><div class="sec">Cargando…</div></div></div>
 
         <div class="bloque"><h4>Cliente</h4><div class="datos">
           ${dato("Nombre", c.nombre)}${dato("Teléfono", c.telefono)}${dato("Correo", c.correo)}
@@ -1215,7 +1216,7 @@ function abrirDetalle(id) {
   if ($("btnMensaje")) $("btnMensaje").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => enviarMensaje(s)));
   if ($("btnNota")) $("btnNota").addEventListener("click", (e) => conBloqueo(e.currentTarget, () => guardarNota(s)));
   marcarPlanoPara("paraNota");
-  cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede); cargarCuentasCliente(s, puede); cargarPreevaluacion(s); cargarPlanResumen(s); cargarLaboralCliente(s, puede);
+  cargarMensajes(s); cargarNotas(s); cargarHistorial(s); cargarDocumentos(s, puede); cargarCuentasCliente(s, puede); cargarPreevaluacion(s); cargarPlanResumen(s); cargarLaboralCliente(s, puede); if (s.cliente_id) cargarVerificacionPais(s.cliente_id, "verifPais");
   document.querySelectorAll("#bloqueCredito [data-credito]").forEach(b => b.addEventListener("click", () => accionCredito(b.dataset.credito, s, b)));
 }
 
@@ -1816,7 +1817,7 @@ function registrarPagoExterno(p) {
 }
 
 // ===================== Versión 0.9.92: Clientes y cuentas =====================
-let clientesCtas = [], filtroClientes = "todas", buscarClientes = "", configAlertas = null;
+let clientesCtas = [], filtroClientes = "todas", buscarClientes = "", configAlertas = null, alertasPais = {};
 const CLASES_MOV = ["Entre sus cuentas", "Otra cuenta Sur Finanzas", "Recarga", "Retiro", "Sur Finanzas", "Pago de facturas", "Otros bancos"];
 async function pintarClientes() {
   const caja = $("vistaClientes");
@@ -1826,6 +1827,7 @@ async function pintarClientes() {
     caja.innerHTML = `<div class="tarjeta"><div class="vacio">${/Could not find the function|schema cache/i.test(e.message) ? "Falta correr en Supabase el archivo parte5_clientes_y_cuentas.sql (versión 0.9.92)." : esc(e.message)}</div></div>`;
     return;
   }
+  try { alertasPais = {}; ((await pedir("POST", "/rest/v1/rpc/alertas_pais_clientes", {})) || []).forEach(a => { alertasPais[a.perfil_id] = a.alerta; }); } catch (_) { }
   if (vista !== "clientes") return;
   const conCuenta = clientesCtas.filter(c => c.cuenta);
   const saldoTotal = conCuenta.reduce((t, c) => t + Number(c.saldo || 0), 0);
@@ -1859,7 +1861,7 @@ async function pintarClientes() {
       <th>Cliente</th><th>Cuenta</th><th class="der">Saldo</th><th>Último movimiento</th><th>Alertas</th></tr></thead><tbody>
       ${lista.map((c, i) => `<tr data-cli="${clientesCtas.indexOf(c)}">
         <td><div class="persona"><div class="avatar" style="width:32px;height:32px;font-size:11px">${esc(iniciales(c.nombre))}</div><div>
-          <b>${esc(c.nombre)}</b>${personal(c) ? ' <span class="chip revision" style="margin-left:4px">Personal</span>' : ""}
+          <b>${esc(c.nombre)}</b>${personal(c) ? ' <span class="chip revision" style="margin-left:4px">Personal</span>' : ""}${alertasPais[c.perfil_id] ? ` <span class="chip alerta" style="margin-left:4px" title="${esc(alertasPais[c.perfil_id])}">Verificar país</span>` : ""}
           <div class="sec">${esc([c.tipo_documento, c.numero_documento].filter(Boolean).join(" "))}${c.pais ? " · " + esc(c.pais) : ""}</div></div></div></td>
         <td>${c.cuenta ? `<b>${esc(c.cuenta)}</b><div><span class="chip ${c.estado === "Bloqueada" ? "alerta" : "completa"}">${esc(c.estado)}</span></div>` : '<span class="chip sin">Sin cuenta</span>'}</td>
         <td class="der num"><b>${c.cuenta ? esc(usd(c.saldo)) : "—"}</b></td>
@@ -1869,7 +1871,7 @@ async function pintarClientes() {
     <div class="sec" style="margin-top:10px">${esAdmin() ? "Ves todas las cuentas." : "Ves las cuentas de los clientes que tienes asignados."} Las cuentas del personal llevan la etiqueta Personal: nadie puede proponer abonos o débitos ni cambiar el estado de su propia cuenta.</div>`;
   caja.querySelectorAll("[data-fcli]").forEach(b => b.addEventListener("click", () => { filtroClientes = b.dataset.fcli; pintarClientes(); }));
   $("buscarClientes").addEventListener("input", (e) => { buscarClientes = e.target.value; clearTimeout(pintarClientes.t); pintarClientes.t = setTimeout(() => { pintarClientes().then(() => { const i = $("buscarClientes"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 350); });
-  caja.querySelectorAll("[data-cli]").forEach(r => r.addEventListener("click", () => { const c = clientesCtas[Number(r.dataset.cli)]; if (c.cuenta) abrirCuenta(c); else avisar("Este cliente aún no tiene cuenta Sur Finanzas", true); }));
+  caja.querySelectorAll("[data-cli]").forEach(r => r.addEventListener("click", () => { const c = clientesCtas[Number(r.dataset.cli)]; if (c.cuenta) abrirCuenta(c); else abrirVerificacionPais(c); }));
 }
 
 async function abrirCuenta(c) {
@@ -1892,7 +1894,8 @@ async function abrirCuenta(c) {
   });
   const top = Object.values(contrapartes).sort((a, b) => (b.enviado + b.recibido) - (a.enviado + a.recibido)).slice(0, 6);
   const alertas = movs.filter(m => m.alertas && m.alertas.length);
-  abrirModal(`<div class="plan-cab">
+  setTimeout(() => cargarVerificacionPais(c.perfil_id, "verifPaisCuenta"), 0);
+  abrirModal(`<div id="verifPaisCuenta" style="margin-bottom:12px"></div><div class="plan-cab">
       <div><small>${esc(c.nombre)}${c.rol && c.rol !== "cliente" ? " · Personal" : ""}</small><h3>Cuenta ${esc(c.cuenta)}</h3>
         <div class="plan-sub">${esc([c.tipo_documento, c.numero_documento].filter(Boolean).join(" "))}${c.numero_documento && c.perfil_id ? ` <button class="boton claro" data-revelar="${esc(c.perfil_id)}" style="padding:2px 9px;font-size:11.5px;margin-left:4px">Ver completo</button>` : ""}${c.pais ? " · " + esc(c.pais) : ""}${c.correo ? " · " + esc(c.correo) : ""}${c.telefono ? " · " + esc(c.telefono) : ""}</div></div>
       <span class="chip ${c.estado === "Bloqueada" ? "alerta" : "completa"}">${esc(c.estado)}</span>
@@ -2494,6 +2497,43 @@ async function buscarUsuario() {
   }));
 }
 
+// ---------- Verificación de país y VPN (0.9.98) ----------
+const fechaCortaPais = (iso) => new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).replace(",", "");
+async function cargarVerificacionPais(perfilId, cajaId) {
+  const caja = $(cajaId);
+  if (!caja || !perfilId) return;
+  let v;
+  try { v = await pedir("POST", "/rest/v1/rpc/verificacion_pais", { p_cliente: perfilId }); }
+  catch (e) {
+    if ($(cajaId)) $(cajaId).innerHTML = /Could not find the function|schema cache/i.test(e.message)
+      ? (cajaId === "verifPaisCuenta" ? "" : '<div class="sec">Falta correr en Supabase las partes 6, 7 y 8 (versión 0.9.98).</div>')
+      : `<div class="sec">${esc(e.message)}</div>`;
+    return;
+  }
+  if (!$(cajaId)) return;
+  const s = v.senales || [];
+  const simRed = (x) => x.sim_pais || x.red_pais ? (x.sim_pais === x.red_pais || !x.red_pais ? (x.sim_pais || "—") : (x.sim_pais || "—") + " / " + x.red_pais) : "—";
+  const fila = (x) => `<tr><td class="num" style="white-space:nowrap">${esc(fechaCortaPais(x.creado_en))}</td><td>${x.origen === "app" ? "App" : "Web"}</td>
+    <td>${esc(simRed(x))}</td>
+    <td>${x.vpn ? '<span class="chip alerta">Sí</span>' : x.vpn === false ? "No" : "—"}</td>
+    <td>${esc(x.zona_pais || x.zona_horaria || "—")}</td><td>${esc(x.ip_pais || "—")}${x.ip ? `<div class="sec">${esc(x.ip)}</div>` : ""}</td></tr>`;
+  $(cajaId).innerHTML = `
+    ${v.alerta ? `<div class="aviso error" style="margin-bottom:10px"><b>Verificar país:</b> ${esc(v.alerta)}</div>` : (cajaId === "verifPaisCuenta" ? "" : '<div class="aviso" style="margin-bottom:10px">Sin diferencias entre el país declarado, la línea y el dispositivo.</div>')}
+    ${cajaId === "verifPaisCuenta" && !v.alerta ? "" : `<div class="datos">
+      ${dato("País declarado", v.declarado || "Sin declarar (perfil incompleto)")}${dato("País de la línea", v.linea ? v.linea + (v.telefono ? " · " + String(v.telefono).slice(0, 4) + "…" : "") : "")}
+    </div>
+    ${s.length ? `<div style="overflow-x:auto;margin-top:10px"><table class="tabla"><thead><tr><th>Fecha</th><th>Desde</th><th>SIM / red</th><th>VPN</th><th>Hora del equipo</th><th>Conexión</th></tr></thead><tbody>${s.map(fila).join("")}</tbody></table></div>`
+      : '<div class="sec" style="margin-top:8px">Aún no hay datos del dispositivo: se guardan la próxima vez que el cliente ingrese con la app 0.9.98 o la banca web.</div>'}
+    <div class="sec" style="margin-top:8px">Son indicios para revisar con el cliente, no una prueba. La SIM, la red y la VPN solo las reporta la app; la web reporta la hora del equipo.</div>`}`;
+}
+function abrirVerificacionPais(c) {
+  abrirModal(`<h3>${esc(c.nombre)}</h3><div class="sec" style="margin-bottom:12px">Aún no tiene cuenta Sur Finanzas.</div>
+    <div id="verifPaisModal"><div class="sec">Cargando verificación de país…</div></div>
+    <div class="pie-modal"><button class="boton claro" id="mCerrarVerif">Cerrar</button></div>`);
+  $("mCerrarVerif").onclick = cerrarModal;
+  cargarVerificacionPais(c.perfil_id, "verifPaisModal");
+}
+
 // ---------- Seguridad (0.9.97): cierre por inactividad, doble verificación y bitácora ----------
 const MINUTOS_INACTIVIDAD = 15;
 let ultimaActividad = Date.now();
@@ -2584,7 +2624,7 @@ const EVENTOS_SEG = {
   cambio_rol: "Cambio de rol o acceso", clave_dinamica_pausada: "Clave dinámica pausada por intentos fallidos",
   clave_dinamica_activada: "Clave dinámica activada", clave_dinamica_trasladada: "Clave dinámica trasladada a otro dispositivo",
   clave_dinamica_desactivada: "Clave dinámica desactivada", dato_revelado: "Consulta del documento completo",
-  config_seguridad: "Cambio en la configuración de seguridad"
+  config_seguridad: "Cambio en la configuración de seguridad", alerta_pais: "Verificar país"
 };
 const fechaHoraSeg = (iso) => new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 function textoEvento(e) {
@@ -2592,6 +2632,7 @@ function textoEvento(e) {
   let t = EVENTOS_SEG[e.tipo] || e.tipo;
   if (e.tipo === "cambio_rol") t += `: ${d.rol_antes || "?"} → ${d.rol_nuevo || "?"}${d.activo_nuevo === false ? " (inactivo)" : ""}`;
   if (e.tipo === "config_seguridad") t += d.mfa_obligatorio ? ": MFA obligatorio" : ": MFA opcional";
+  if (e.tipo === "alerta_pais" && d.alerta) t += ": " + d.alerta;
   return t;
 }
 async function pintarSeguridad() {
